@@ -27,8 +27,20 @@ correctos, no para evaluar al que aprende.
 - **El reparto de lecciones no es 1:1 con las 15 entradas del plan del módulo 01.** Quedaron
   14 lecciones: algunas entradas se juntaron (por ejemplo, escalares/vectores/matrices como
   datos) porque una demo por concepto se entendía mejor así.
-- **Módulo 02 parcial**: 4 lecciones (pipeline, rasterización, triángulo, cubo). Lo pendiente
-  está en `ROADMAP.md` y en la home como "Próximamente".
+- **Módulo 02 completo** (9 lecciones). Quedaron afuera "índices / element buffers" y un
+  desafío de "reproducir un frame" con diff de píxeles; están en la home como "Próximamente".
+- **Módulo 03 empezado** (6 lecciones: UV, swizzling, step/smoothstep/mix, fract y mod,
+  shaping functions, SDF básicas). El resto está en `ROADMAP.md`.
+- **02.08 (draw calls)** usa un **modelo de costo** ilustrativo (~12 µs de CPU por draw call)
+  para la animación y el desafío. Está aclarado en la demo, y al lado hay un botón que **mide
+  de verdad** en el navegador (N draw calls contra uno por material). En Chromium headless con
+  SwiftShader dio ~36 ms contra ~2 ms para 2000 objetos.
+- **02.09 (CPU vs GPU)** también es un modelo: 1 ciclo por píxel en un núcleo de CPU, 4 en un
+  lane de GPU, warps de 32 y divergencia que paga las dos ramas. Los números son para dar la
+  intuición, no para predecir un hardware real.
+- **Video en 02.09 y M03**: el oEmbed de YouTube respondió 403 en esta sesión, así que no se
+  pudo verificar ningún video nuevo. En su lugar van artículos verificados (Fabian Giesen,
+  The Book of Shaders en español cuando existe, Íñigo Quílez).
 - **TypeScript 5.9** (la línea estable de `tsc` en JS) en lugar de 7: se eligió por
   compatibilidad con las herramientas del stack. TS 7 no se probó.
 - **`apps/playground/AGENTS.md`** lo genera `next dev` (reglas de Next para agentes). No es el
@@ -53,6 +65,18 @@ correctos, no para evaluar al que aprende.
   1/100 de píxel.
 - **WebGL y StrictMode**: `GLCanvas` no llama a `loseContext()` al desmontar. En dev, React
   monta dos veces y el segundo `getContext` devolvería el contexto ya perdido.
+- **Shaders con gemelo**: cada lección de M03 define el GLSL, sus uniforms y una función TS
+  equivalente. El cuerpo del shader se arma según el estado (por ejemplo, la línea de
+  `fract` aparece solo si está activada), así el código que se ve es exactamente el que corre.
+  Se recompila al cambiar y se cachea por fuente.
+- **Diff de píxeles**: los desafíos de M03 comparan el gemelo del estado actual contra el del
+  objetivo a 72 px de ancho, con tolerancia de 10/255 por canal. Resuelto con < 2 % de píxeles
+  distintos (< 1 % en swizzling, donde la respuesta es exacta).
+- **smoothstep con bordes al revés** (`edge0 > edge1`) no está definido en GLSL ES 3.00; la
+  lección 03.03 invierte con `1.0 − smoothstep(...)` y lo explica.
+- **Enteros en el modo play**: los pasos interpolan números, así que un valor entero (núcleos,
+  materiales, stride) pasa por decimales durante la transición. Las demos los redondean para
+  dibujar y mostrar.
 - **Orden de las opciones** en las preguntas: pseudoaleatorio pero determinístico (semilla =
   id de lección/pregunta), igual en servidor y cliente.
 
@@ -62,5 +86,9 @@ correctos, no para evaluar al que aprende.
   Eiserloh, Branch Education).
 - iquilezles.org responde 404 a clientes sin User-Agent de navegador, pero funciona en un
   navegador.
+- Khronos (especificación y wiki) responde 403 a clientes automáticos; en 03.02 se usó
+  webgl2fundamentals.
+- The Book of Shaders tiene traducción al español de los capítulos 3, 5 y 6; los capítulos 7
+  y 9 se enlazan en inglés.
 - Scratchapixel respondió 403 o timeout para algunas páginas, así que en esas lecciones se usó
   otro recurso (Fabian Giesen, LearnOpenGL, webgl2fundamentals).

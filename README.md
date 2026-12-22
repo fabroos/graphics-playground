@@ -35,7 +35,7 @@ Cada lección tiene, en este orden:
    solución.
 6. **Preguntas rápidas**: multiple choice, varias visuales. Si te equivocás, te dice por qué y
    te lleva al paso del modo play que lo explica.
-7. **Un video o recurso interactivo** curado (los IDs de YouTube están verificados).
+7. **Un video, artículo o recurso interactivo** curado (todos los links están verificados).
 
 El progreso (preguntas acertadas y desafíos completados) se guarda en `localStorage` y aparece
 como "conceptos confirmados" en la barra lateral y en la home.
@@ -45,10 +45,23 @@ como "conceptos confirmados" en la barra lateral y en la home.
 | Módulo | Lecciones |
 | --- | --- |
 | 01 · Fundamentos matemáticos | 14: vectores, magnitud, producto punto, producto cruz, distancias y ángulos, trigonometría, lerp, remap, funciones no lineales, matrices, composición, cambio de base, Euler y cuaterniones, derivadas y gradientes |
-| 02 · GPU y pipeline gráfico | 4: el pipeline paso a paso, rasterización, un triángulo en WebGL2, un cubo con depth y culling |
-| 03–08 | Planificados (se ven en la home como "Próximamente") |
+| 02 · GPU y pipeline gráfico | 9: el pipeline paso a paso, rasterización, un triángulo en WebGL2, un cubo con depth y culling, clipping contra el plano near, interpolación con corrección de perspectiva, blending y transparencia, buffers/VAOs/draw calls, paralelismo CPU vs GPU |
+| 03 · GLSL y shaders | 6: coordenadas UV, swizzling, step/smoothstep/mix, fract y mod, shaping functions, SDF formas básicas |
+| 04–08 | Planificados (se ven en la home como "Próximamente") |
 
-En total son 18 lecciones, 51 desafíos y 58 preguntas.
+En total son 29 lecciones, 82 desafíos y 96 preguntas.
+
+### Lecciones de shaders (módulo 03)
+
+El shader corre de verdad en la GPU (`LiveShader`: un triángulo de pantalla completa). Al lado
+está el código, con los valores vivos de cada uniform; en el modo play se resaltan las líneas
+de las que habla cada paso (marcas `//@tag` en el GLSL). Los desafíos son de **reproducir un
+objetivo**: tu shader y el objetivo se ven lado a lado con el porcentaje de píxeles iguales.
+
+Cada shader tiene un **gemelo en TypeScript** (`src/lib/glsl.ts` tiene `step`, `smoothstep`,
+`mix`, `fract` y `mod` con la definición de GLSL). Los desafíos se puntúan con el gemelo, así
+se pueden testear en Node, y un test de navegador verifica que la GPU y el gemelo dan la misma
+imagen en cada paso y en cada desafío.
 
 ## Estructura
 
@@ -59,7 +72,8 @@ packages/gl       @pg/gl — WebGL2 crudo (shaders con errores por línea, VAOs,
                   regla top-left, interpolación con perspectiva, depth y blend
 apps/playground   Next.js (App Router) + Tailwind
   src/lessons/    una lección = un archivo .tsx con demo, pasos, comparaciones, desafíos, preguntas y video
-  src/components/ motor de lecciones (play, desafíos, preguntas) y visualizaciones (Plot2D, Scene3D, GLCanvas)
+  src/components/ motor de lecciones (play, desafíos, preguntas) y visualizaciones (Plot2D, Scene3D, GLCanvas, LiveShader)
+  src/lib/glsl.ts funciones de GLSL en TS para los gemelos de los shaders y el diff de píxeles
 tests/            datos de lecciones (unit) y smoke test de cada lección en Chromium
 scripts/          register-lessons.py (regenera registry.ts y routes.ts), shot.mjs (screenshots)
 ```
@@ -80,3 +94,5 @@ scripts/          register-lessons.py (regenera registry.ts y routes.ts), shot.m
   de shader.
 - **Lecciones**: datos (preguntas, desafíos, rutas) y un smoke test de render por paso y por
   desafío.
+- **Shaders (M03)**: en Chromium, la salida de la GPU coincide con el gemelo en TS (≤ 1 % de
+  píxeles distintos, por bordes que caen justo en el límite).
