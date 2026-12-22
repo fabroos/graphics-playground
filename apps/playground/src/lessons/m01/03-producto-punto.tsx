@@ -176,7 +176,7 @@ export default defineLesson<S>({
       solved: (s) => Math.abs(vec2.dot(s.a, s.b) / (vec2.length(s.b) || 1) - 2.2) < 0.08 && vec2.equals(s.b, [3, 1], 0.06),
       readout: (s) => <>sombra = a·b / |b| = {fmt(vec2.dot(s.a, s.b) / (vec2.length(s.b) || 1))}</>,
       hints: ['La sombra no depende de qué tan "arriba" esté a, solo de su componente a lo largo de b.', 'Arrastrá a en línea recta paralela a b hasta que la flecha verde termine en el marcador.'],
-      solution: { a: [1.45, 2.06] },
+      solution: { a: [1.39, 2.8] },
     },
   ],
   questions: [

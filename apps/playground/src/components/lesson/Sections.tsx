@@ -113,10 +113,24 @@ export function Quiz({ lesson, engine, onJump }: { lesson: Lesson<Plain>; engine
   )
 }
 
+/** Orden "aleatorio" pero determinístico (mismo en servidor y cliente): la correcta no siempre va primera. */
+function shuffled<T>(items: readonly T[], seed: string): T[] {
+  let h = 2166136261
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619)
+  const out = items.slice()
+  for (let i = out.length - 1; i > 0; i--) {
+    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0
+    const j = h % (i + 1)
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
 function QuestionCard({ q, index, lessonId, saved, onJump }: { q: Question; index: number; lessonId: string; saved?: { pick: string; ok: boolean }; onJump?: () => void }) {
   const [pick, setPick] = useState<string | null>(saved?.pick ?? null)
   const chosen = q.options.find((o) => o.id === pick)
   const confirmed = saved?.ok
+  const options = shuffled(q.options, `${lessonId}/${q.id}`)
   return (
     <div className="rounded-2xl bg-white p-4 ring-1 ring-zinc-200/70 sm:p-5">
       <div className="flex gap-3">
@@ -129,7 +143,7 @@ function QuestionCard({ q, index, lessonId, saved, onJump }: { q: Question; inde
         )}
       </div>
       <div className={cn('mt-4 grid gap-2', q.visual ? 'grid-cols-2 sm:grid-cols-4' : 'sm:grid-cols-2')}>
-        {q.options.map((o) => {
+        {options.map((o) => {
           const isPick = o.id === pick
           const state = isPick ? (o.correct ? 'right' : 'wrong') : 'idle'
           return (

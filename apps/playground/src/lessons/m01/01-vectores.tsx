@@ -106,9 +106,15 @@ function Panel({ state: s, set }: DemoProps<S>) {
   )
 }
 
-const tipToTail = (ok: boolean) => (
+const tipToTail = (ok: boolean | 'mid') => (
   <Mini view={3.2}>
-    {ok ? (
+    {ok === 'mid' ? (
+      <>
+        <MiniArrow to={[1.8, 0.6]} color={C.a} />
+        <MiniArrow to={[-1, 1.8]} color={C.b} />
+        <MiniArrow to={[0.4, 1.2]} color={C.r} />
+      </>
+    ) : ok ? (
       <>
         <MiniArrow to={[1.8, 0.6]} color={C.a} />
         <MiniArrow from={[1.8, 0.6]} to={[0.8, 2.4]} color={C.b} />
@@ -189,6 +195,7 @@ export default defineLesson<S>({
       options: [
         { id: 'ok', label: tipToTail(true), correct: true, why: 'Cola de b en la punta de a; la suma va del origen a la punta final.' },
         { id: 'bad', label: tipToTail(false), why: 'Eso es b − a: va de la punta de a a la punta de b.' },
+        { id: 'mid', label: tipToTail('mid'), why: 'Eso es el promedio (a + b) / 2: la mitad de la suma.' },
       ],
     },
     {
