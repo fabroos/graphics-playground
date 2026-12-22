@@ -27,10 +27,18 @@ correctos, no para evaluar al que aprende.
 - **El reparto de lecciones no es 1:1 con las 15 entradas del plan del módulo 01.** Quedaron
   14 lecciones: algunas entradas se juntaron (por ejemplo, escalares/vectores/matrices como
   datos) porque una demo por concepto se entendía mejor así.
-- **Módulo 02 completo** (9 lecciones). Quedaron afuera "índices / element buffers" y un
-  desafío de "reproducir un frame" con diff de píxeles; están en la home como "Próximamente".
-- **Módulo 03 empezado** (6 lecciones: UV, swizzling, step/smoothstep/mix, fract y mod,
-  shaping functions, SDF básicas). El resto está en `ROADMAP.md`.
+- **Módulo 02 completo** (11 lecciones, con índices y "reproducir un frame").
+- **Módulo 03**: 16 lecciones. Queda "Funciones built-in" como "Próximamente" (ver
+  `ROADMAP.md`).
+- **03.10 (precisión)** emula `mediump` redondeando la mantisa a 10 bits (el mismo truco con
+  `floatBitsToUint` en GLSL y con `Float32Array`/`Uint32Array` en TS). Así el artefacto se ve
+  igual en cualquier GPU; en desktop `mediump` real suele ser `highp`.
+- **03.09 (tipos)** no tiene un editor libre: cada línea se elige de un menú de variantes (100
+  combinaciones), y un test verifica contra el compilador real que la lección sabe cuáles
+  compilan.
+- **02.11 (reproducir un frame)** usa el pipeline por software para las tres imágenes. "Otra
+  GPU" se simula corriendo el viewport 0.2 × 0.15 px y sumando ±2/255 de redondeo. Da 0.7 % de
+  píxeles distintos en bordes, como pasa entre GPUs reales.
 - **02.08 (draw calls)** usa un **modelo de costo** ilustrativo (~12 µs de CPU por draw call)
   para la animación y el desafío. Está aclarado en la demo, y al lado hay un botón que **mide
   de verdad** en el navegador (N draw calls contra uno por material). En Chromium headless con
@@ -88,7 +96,12 @@ correctos, no para evaluar al que aprende.
   navegador.
 - Khronos (especificación y wiki) responde 403 a clientes automáticos; en 03.02 se usó
   webgl2fundamentals.
-- The Book of Shaders tiene traducción al español de los capítulos 3, 5 y 6; los capítulos 7
-  y 9 se enlazan en inglés.
+- The Book of Shaders tiene traducción al español de los capítulos 2, 3, 5, 6 y 7; los
+  capítulos 9, 10, 11 y 13 (patrones, azar, ruido, fBm) se enlazan en inglés y está aclarado en
+  el link.
+- El paper de JCGT sobre hashes en GPU es una página que se arma con JS y no se pudo
+  verificar; en 03.13 se usó el artículo de Chris Wellons (de donde sale `lowbias32`).
+- 02.11 enlaza pixelmatch (Mapbox) y la guía de comparación visual de Playwright, las dos en
+  inglés.
 - Scratchapixel respondió 403 o timeout para algunas páginas, así que en esas lecciones se usó
   otro recurso (Fabian Giesen, LearnOpenGL, webgl2fundamentals).

@@ -9,30 +9,23 @@
 - **Motor de lecciones**: demo, modo play con timeline, comparaciones, desafíos con medidor,
   pistas y "Mostrame", preguntas con salto al paso, progreso en localStorage.
 - **Módulo 01 completo** (14 lecciones).
-- **Módulo 02 completo** (9 lecciones): pipeline, rasterización, triángulo, cubo, clipping
-  near, interpolación con perspectiva, blending, buffers/VAOs/draw calls, CPU vs GPU.
-- **Módulo 03** (6 lecciones): UV, swizzling, step/smoothstep/mix, fract y mod, shaping
-  functions, SDF formas básicas. Con `LiveShader`, código resaltado por paso, gemelos en TS y
-  desafíos de reproducir un objetivo por diff de píxeles.
+- **Módulo 02 completo** (11 lecciones): pipeline, rasterización, triángulo, cubo, clipping
+  near, interpolación con perspectiva, blending, buffers/VAOs/draw calls, CPU vs GPU, índices
+  y element buffers, reproducir un frame (diff de píxeles).
+- **Módulo 03** (16 lecciones): UV, swizzling, step/smoothstep/mix, fract y mod, shaping
+  functions, SDF básicas, vertex vs fragment, attributes/uniforms/varyings, tipos y
+  constructores (con el compilador real), precisión highp/mediump, SDF avanzadas (contorno,
+  glow, smin), patrones procedurales, azar y hashing, value/gradient noise, fBm y warping.
 
 ## Próximo
 
-### Módulo 02 (pendientes chicos)
-- Índices y element buffers (`drawElements`, reuso de vértices).
-- Desafío de "reproducir este frame" con diff de píxeles (`comparePixels`) sobre el cubo.
-
-### Módulo 03 · GLSL y shaders (seguir)
-- SDF avanzadas: contornos con `abs(d)`, glow, `smin` (unión suave), repetición de dominio.
-- Patrones procedurales (truchet, rotación por celda).
-- Aleatoriedad y hashing: de `fract(sin(x) * 43758.5)` a hashes enteros, y por qué el primero
-  falla en algunas GPUs (precisión).
-- Ruido: value noise → gradient noise → fBm, con el desafío de reproducir una textura.
-- Transformaciones de dominio (warping) y precisión (`mediump` vs `highp`, con el artefacto
-  visible).
-- Lecciones "de concepto" que todavía no tienen demo: sintaxis y tipos, attributes/uniforms/
-  varyings, vertex vs fragment (va a necesitar una variante de `LiveShader` con geometría).
-- Un overlay de error por línea en `LiveShader` (`formatShaderLog` ya existe) para cuando
-  haya shaders editables.
+### Módulo 03 · GLSL y shaders (lo que queda)
+- **Funciones built-in** (sigue en la home como "Próximamente"): un recorrido por `length`,
+  `dot`, `normalize`, `clamp`, `sign`, `atan`… cada una con su gráfico. Casi todas ya aparecen
+  dentro de otras lecciones, así que se dejó para el final.
+- Repetición de dominio con SDF (`mod` sobre `p` + vecinos) y ruido de Voronoi/celular.
+- Shaders editables: el overlay de error por línea ya existe (`ShaderCode` con `error`), falta
+  un editor.
 
 ### Módulos 04–08
 - 04 Geometría y espacios: un mini-renderer propio, de local a pantalla y vuelta (picking).
@@ -46,8 +39,8 @@
 - `scripts/register-lessons.py` genera el registro parseando el código. Si las lecciones
   crecen mucho, conviene reemplazarlo por un `import.meta.glob` o un plugin.
 - `ShaderStage` calcula el diff de píxeles con el gemelo en cada render de un desafío (72 px
-  de ancho, unos pocos ms). Si los shaders se vuelven caros (ruido, fBm) conviene hacerlo en
-  la GPU con `readPixels`.
+  de ancho). Con fBm y warping doble (03.15, 03.16) el gemelo es lo más caro de la
+  página (no se midió en mobile); si crece, conviene hacerlo en la GPU con `readPixels` o en un worker.
 - Las demos SVG recalculan todo en cada render. Alcanza para el tamaño actual; la grilla del
   mapa de alturas (01.14) es la más pesada.
 - Falta probar a fondo en mobile. El layout colapsa a una columna, pero el arrastre fino en
