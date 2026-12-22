@@ -34,4 +34,5 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm03.09', module: 'm03', slug: 'tipos-y-constructores', title: 'Tipos y constructores' },
   { id: 'm03.10', module: 'm03', slug: 'precision', title: 'Precisión: highp y mediump' },
   { id: 'm03.11', module: 'm03', slug: 'sdf-avanzado', title: 'SDF: contornos, glow y smooth min' },
+  { id: 'm03.12', module: 'm03', slug: 'patrones', title: 'Patrones procedurales' },
 ]

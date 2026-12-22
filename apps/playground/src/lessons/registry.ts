@@ -36,9 +36,10 @@ import m03_08 from './m03/08-attributes-uniforms-varyings'
 import m03_09 from './m03/09-tipos-y-constructores'
 import m03_10 from './m03/10-precision'
 import m03_11 from './m03/11-sdf-avanzado'
+import m03_12 from './m03/12-patrones'
 
 /** Todas las lecciones construidas, en orden. */
-export const LESSONS: Lesson<Plain>[] = [m01_01, m01_02, m01_03, m01_04, m01_05, m01_06, m01_07, m01_08, m01_09, m01_10, m01_11, m01_12, m01_13, m01_14, m02_01, m02_02, m02_03, m02_04, m02_05, m02_06, m02_07, m02_08, m02_09, m03_01, m03_02, m03_03, m03_04, m03_05, m03_06, m03_07, m03_08, m03_09, m03_10, m03_11]
+export const LESSONS: Lesson<Plain>[] = [m01_01, m01_02, m01_03, m01_04, m01_05, m01_06, m01_07, m01_08, m01_09, m01_10, m01_11, m01_12, m01_13, m01_14, m02_01, m02_02, m02_03, m02_04, m02_05, m02_06, m02_07, m02_08, m02_09, m03_01, m03_02, m03_03, m03_04, m03_05, m03_06, m03_07, m03_08, m03_09, m03_10, m03_11, m03_12]
 
 export interface ModuleWithLessons extends ModuleInfo {
   lessons: Lesson<Plain>[]
