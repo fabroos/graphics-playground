@@ -180,13 +180,13 @@ export default defineLesson<S>({
     },
     {
       id: 'warp',
-      goal: <>Hacé que <b>más del 15%</b> de los píxeles sean distintos entre las dos versiones.</>,
+      goal: <>Hacé que <b>más del 12%</b> de los píxeles sean distintos entre las dos versiones.</>,
       setup: { tilt: 0, yaw: 0, freq: 6, edges: true, mid: false },
-      score: (s) => Math.min(1, difference(s) / 0.15),
-      solved: (s) => difference(s) > 0.15,
+      score: (s) => Math.min(1, difference(s) / 0.12),
+      solved: (s) => difference(s) > 0.12,
       readout: (s) => <>diferencia: {fmt(difference(s) * 100, 1)}%</>,
       hints: ['Cuanto más distintos sean los w de los vértices, peor la versión lineal.', 'Inclinalo bastante (pero no tanto que casi no ocupe píxeles) y probá con más cuadros.'],
-      solution: { tilt: 50, yaw: 0, freq: 10 },
+      solution: { tilt: 40, yaw: 0, freq: 10 },
     },
   ],
   questions: [
