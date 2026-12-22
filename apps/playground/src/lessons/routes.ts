@@ -24,6 +24,7 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm02.08', module: 'm02', slug: 'buffers-vaos-draw-calls', title: 'Buffers, VAOs y draw calls' },
   { id: 'm02.09', module: 'm02', slug: 'paralelismo-cpu-gpu', title: 'Paralelismo: CPU vs GPU' },
   { id: 'm02.10', module: 'm02', slug: 'indices', title: 'Índices y element buffers' },
+  { id: 'm02.11', module: 'm02', slug: 'reproducir-un-frame', title: 'Reproducir un frame (diff de píxeles)' },
   { id: 'm03.01', module: 'm03', slug: 'coordenadas-uv', title: 'Coordenadas UV' },
   { id: 'm03.02', module: 'm03', slug: 'swizzling', title: 'Swizzling' },
   { id: 'm03.03', module: 'm03', slug: 'step-smoothstep-mix', title: 'step, smoothstep y mix' },

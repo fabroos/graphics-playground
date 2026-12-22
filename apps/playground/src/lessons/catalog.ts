@@ -11,7 +11,7 @@ export interface ModuleInfo {
 
 export const MODULES: ModuleInfo[] = [
   { id: 'm01', number: '01', title: 'Fundamentos matemáticos', blurb: 'Vectores, matrices, ángulos, interpolación, cuaterniones y derivadas: el idioma de todo lo demás.', stack: 'TypeScript · @pg/math', planned: [] },
-  { id: 'm02', number: '02', title: 'GPU y pipeline gráfico', blurb: 'Qué pasa de verdad cuando llamás a renderer.render(): de vértices a píxeles.', stack: 'WebGL2 crudo · @pg/gl', planned: ['Reproducir un frame (diff de píxeles)'] },
+  { id: 'm02', number: '02', title: 'GPU y pipeline gráfico', blurb: 'Qué pasa de verdad cuando llamás a renderer.render(): de vértices a píxeles.', stack: 'WebGL2 crudo · @pg/gl', planned: [] },
   { id: 'm03', number: '03', title: 'GLSL y shaders', blurb: 'Formas, patrones, ruido y animación, todo procedural.', stack: 'GLSL ES 3.00', planned: ['Funciones built-in'] },
   { id: 'm04', number: '04', title: 'Geometría y espacios', blurb: 'Local → mundo → vista → clip → NDC → pantalla, y la geometría que viaja por esa cadena.', stack: 'WebGL2 · mini-renderer', planned: ['Local y world space', 'View space y lookAt', 'Proyección perspectiva y ortográfica', 'Clip, NDC y screen space', 'Matrices MVP', 'De pantalla a mundo', 'Geometría indexada y no indexada', 'Normales de cara y de vértice', 'Tangentes y tangent space', 'BufferGeometry', 'Coordenadas baricéntricas'] },
   { id: 'm05', number: '05', title: 'Luz y materiales', blurb: 'Lambert, Phong, Fresnel, color lineal, tone mapping y PBR.', stack: 'three.js · ShaderMaterial', planned: ['Cómo interactúa la luz', 'Lambert', 'Phong y Blinn-Phong', 'Atenuación', 'Reflexión y refracción', 'Fresnel', 'Lineal vs sRGB', 'Corrección gamma', 'HDR y tone mapping', 'PBR', 'BRDF'] },
