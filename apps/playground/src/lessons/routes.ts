@@ -38,4 +38,5 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm03.13', module: 'm03', slug: 'azar-y-hashing', title: 'Azar y hashing' },
   { id: 'm03.14', module: 'm03', slug: 'ruido', title: 'Ruido: value y gradient noise' },
   { id: 'm03.15', module: 'm03', slug: 'fbm', title: 'fBm: ruido en octavas' },
+  { id: 'm03.16', module: 'm03', slug: 'transformar-el-dominio', title: 'Transformar el dominio (warping)' },
 ]
