@@ -19,3 +19,8 @@ export const fmt = (n: number, digits = 2) => {
   return v.toFixed(digits).replace('-', '−')
 }
 export const fmtDeg = (rad: number, digits = 0) => `${fmt((rad * 180) / Math.PI, digits)}°`
+/** Como fmt, pero envuelve los negativos entre paréntesis para usarlos dentro de una fórmula: 2·(−1.5). */
+export const fp = (n: number, digits = 2) => {
+  const s = fmt(n, digits)
+  return s.startsWith('−') ? `(${s})` : s
+}

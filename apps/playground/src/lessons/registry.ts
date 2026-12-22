@@ -2,10 +2,22 @@
 import type { Lesson } from './types'
 import type { Plain } from '@/lib/tween'
 import { MODULES, type ModuleInfo } from './catalog'
+import m01_01 from './m01/01-vectores'
+import m01_02 from './m01/02-magnitud'
 import m01_03 from './m01/03-producto-punto'
+import m01_04 from './m01/04-producto-cruz'
+import m01_05 from './m01/05-distancia-angulos'
+import m01_06 from './m01/06-trigonometria'
+import m01_07 from './m01/07-lerp'
+import m01_08 from './m01/08-remap'
+import m01_09 from './m01/09-funciones'
+import m01_10 from './m01/10-matrices'
+import m01_11 from './m01/11-componer'
+import m01_12 from './m01/12-cambio-de-base'
+import m01_13 from './m01/13-euler-cuaterniones'
 
 /** Todas las lecciones construidas, en orden. */
-export const LESSONS: Lesson<Plain>[] = [m01_03]
+export const LESSONS: Lesson<Plain>[] = [m01_01, m01_02, m01_03, m01_04, m01_05, m01_06, m01_07, m01_08, m01_09, m01_10, m01_11, m01_12, m01_13]
 
 export interface ModuleWithLessons extends ModuleInfo {
   lessons: Lesson<Plain>[]
