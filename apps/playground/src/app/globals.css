@@ -1,0 +1,122 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: light;
+  background: #f6f6f4;
+}
+
+body {
+  background: #f6f6f4;
+  color: #18181b;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'ss01', 'cv11';
+}
+
+/* slider */
+.pg-range {
+  appearance: none;
+  height: 22px;
+  background: transparent;
+  cursor: pointer;
+}
+.pg-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--c) var(--pct), #e4e4e7 var(--pct));
+}
+.pg-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 999px;
+  background: white;
+  border: 2px solid var(--c);
+  box-shadow: 0 1px 3px rgba(24, 24, 27, 0.15);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.pg-range:active::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+.pg-range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: #e4e4e7;
+}
+.pg-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--c);
+}
+.pg-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: white;
+  border: 2px solid var(--c);
+}
+
+@keyframes pg-pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pg-pop {
+  animation: pg-pop 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes pg-caption {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+.pg-caption {
+  animation: pg-caption 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes pg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.pg-spin {
+  animation: pg-spin 8s linear infinite;
+}
+@keyframes pg-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pg-rise {
+  animation: pg-rise 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-pop,
+  .pg-caption,
+  .pg-spin,
+  .pg-rise {
+    animation: none;
+  }
+}

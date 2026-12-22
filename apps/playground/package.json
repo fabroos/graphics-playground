@@ -12,6 +12,7 @@
   "dependencies": {
     "@pg/gl": "workspace:*",
     "@pg/math": "workspace:*",
+    "geist": "^1.10.0",
     "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
