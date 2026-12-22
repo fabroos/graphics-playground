@@ -149,7 +149,7 @@ function BufferView({ s }: { s: S }) {
 export const CALL_MS = 0.012
 export const BUDGET_MS = 1000 / 60
 const TIMELINE_MS = 40
-export const drawCalls = (s: Pick<S, 'mode' | 'objects' | 'materials'>) => (s.mode === 'individual' ? s.objects : Math.min(s.materials, s.objects))
+export const drawCalls = (s: Pick<S, 'mode' | 'objects' | 'materials'>) => (s.mode === 'individual' ? Math.round(s.objects) : Math.min(Math.round(s.materials), Math.round(s.objects)))
 export const cpuMs = (s: Pick<S, 'mode' | 'objects' | 'materials'>) => drawCalls(s) * CALL_MS
 /** Cuántos objetos ya están dibujados en el instante t (ms). */
 export function issued(s: S) {
@@ -243,7 +243,11 @@ function DrawsView({ s }: { s: S }) {
   )
 }
 
-function Demo({ state: s }: DemoProps<S>) {
+/** En el modo play los enteros se interpolan: los redondeamos para dibujar. */
+const whole = (s: S): S => ({ ...s, objects: Math.round(s.objects), materials: Math.round(s.materials), posStride: Math.round(s.posStride / 4) * 4, colStride: Math.round(s.colStride / 4) * 4, colOffset: Math.round(s.colOffset / 4) * 4 })
+
+function Demo({ state }: DemoProps<S>) {
+  const s = whole(state)
   return s.view === 'buffer' ? <BufferView s={s} /> : <DrawsView s={s} />
 }
 
@@ -394,7 +398,8 @@ function Code({ s }: { s: S }) {
   )
 }
 
-function Panel({ state: s, set }: DemoProps<S>) {
+function Panel({ state, set }: DemoProps<S>) {
+  const s = whole(state)
   return (
     <div className="space-y-4">
       <Segmented value={s.view} onChange={(view) => set({ view })} options={[{ value: 'buffer', label: 'Buffer y VAO' }, { value: 'draws', label: 'Draw calls' }]} />
@@ -403,16 +408,16 @@ function Panel({ state: s, set }: DemoProps<S>) {
       </PanelSection>
       {s.view === 'buffer' ? (
         <PanelSection title="vertexAttribPointer (bytes)">
-          <Slider label="stride de aPos" value={s.posStride} min={0} max={32} step={4} format={(v) => (v ? `${v}` : '0 (pegados)')} onChange={(posStride) => set({ posStride })} />
-          <Slider label="stride de aColor" value={s.colStride} min={0} max={32} step={4} format={(v) => (v ? `${v}` : '0 (pegados)')} onChange={(colStride) => set({ colStride })} />
-          <Slider label="offset de aColor" value={s.colOffset} min={0} max={16} step={4} format={(v) => `${v}`} onChange={(colOffset) => set({ colOffset })} />
+          <Slider label="stride de aPos" value={s.posStride} min={0} max={32} step={4} format={(v) => (Math.round(v) ? `${Math.round(v)}` : '0 (pegados)')} onChange={(posStride) => set({ posStride })} />
+          <Slider label="stride de aColor" value={s.colStride} min={0} max={32} step={4} format={(v) => (Math.round(v) ? `${Math.round(v)}` : '0 (pegados)')} onChange={(colStride) => set({ colStride })} />
+          <Slider label="offset de aColor" value={s.colOffset} min={0} max={16} step={4} format={(v) => `${Math.round(v)}`} onChange={(colOffset) => set({ colOffset })} />
         </PanelSection>
       ) : (
         <>
           <PanelSection title="Escena">
             <Segmented value={s.mode} onChange={(mode) => set({ mode })} size="sm" options={[{ value: 'individual', label: 'Uno por objeto' }, { value: 'batched', label: 'En lotes' }]} />
-            <Slider label="objetos" value={s.objects} min={100} max={5000} step={100} format={(v) => v.toLocaleString('es-AR')} onChange={(objects) => set({ objects })} />
-            <Slider label="materiales distintos" value={s.materials} min={1} max={64} step={1} format={(v) => `${v}`} onChange={(materials) => set({ materials })} />
+            <Slider label="objetos" value={s.objects} min={100} max={5000} step={100} format={(v) => Math.round(v).toLocaleString('es-AR')} onChange={(objects) => set({ objects })} />
+            <Slider label="materiales distintos" value={s.materials} min={1} max={64} step={1} format={(v) => `${Math.round(v)}`} onChange={(materials) => set({ materials })} />
             <Slider label="reloj" value={s.t} min={0} max={TIMELINE_MS} step={0.1} format={(v) => `${fmt(v, 1)} ms`} onChange={(t) => set({ t })} />
             <p className="text-[11.5px] leading-5 text-zinc-500">Modelo: ~{CALL_MS * 1000} µs de CPU por draw call. El número real depende del navegador, el driver y el estado que cambia entre llamadas.</p>
           </PanelSection>

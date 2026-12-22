@@ -41,7 +41,7 @@ function listSchedule(jobs: { cost: number; pixels: number[] }[], workers: numbe
 export function cpuSchedule(s: S) {
   const jobs = []
   for (let k = 0; k < N; k++) jobs.push({ cost: CPU_COST * (expensive(s, k % GW) ? EXPENSIVE : 1), pixels: [k] })
-  return listSchedule(jobs, s.cores)
+  return listSchedule(jobs, Math.max(1, Math.round(s.cores)))
 }
 
 /** Píxeles de cada warp (bloques de 8×4, de izquierda a derecha y de arriba a abajo). */
@@ -150,8 +150,8 @@ function Demo({ state: s }: DemoProps<S>) {
   return (
     <div className="space-y-4 bg-[#fafaf9] p-5">
       <div className="grid grid-cols-2 gap-5">
-        <Grid s={s} gpu={false} fb={cpuImg} title={`CPU · ${s.cores} núcleos`} sub={`${cpuDone.toLocaleString('es-AR')} / ${N.toLocaleString('es-AR')} px`} />
-        <Grid s={s} gpu fb={gpuImg} title={`GPU · ${s.lanes.toLocaleString('es-AR')} lanes (${Math.floor(s.lanes / WARP)} warps)`} sub={`${gpuDone.toLocaleString('es-AR')} / ${N.toLocaleString('es-AR')} px`} />
+        <Grid s={s} gpu={false} fb={cpuImg} title={`CPU · ${Math.round(s.cores)} núcleos`} sub={`${cpuDone.toLocaleString('es-AR')} / ${N.toLocaleString('es-AR')} px`} />
+        <Grid s={s} gpu fb={gpuImg} title={`GPU · ${Math.round(s.lanes).toLocaleString('es-AR')} lanes (${Math.floor(s.lanes / WARP)} warps)`} sub={`${gpuDone.toLocaleString('es-AR')} / ${N.toLocaleString('es-AR')} px`} />
       </div>
       <Timeline s={s} cpu={cpu.total} gpu={gpu.total} />
     </div>
@@ -184,8 +184,8 @@ function Panel({ state: s, set }: DemoProps<S>) {
         </div>
       </PanelSection>
       <PanelSection title="Hardware">
-        <Slider label="núcleos de CPU" value={s.cores} min={1} max={256} step={1} format={(v) => `${v}`} onChange={(cores) => set({ cores })} />
-        <Slider label="lanes de GPU" value={s.lanes} min={32} max={2048} step={32} format={(v) => `${v} (${v / WARP} warps)`} onChange={(lanes) => set({ lanes })} />
+        <Slider label="núcleos de CPU" value={s.cores} min={1} max={256} step={1} format={(v) => `${Math.round(v)}`} onChange={(cores) => set({ cores })} />
+        <Slider label="lanes de GPU" value={s.lanes} min={32} max={2048} step={32} format={(v) => `${Math.round(v)} (${Math.floor(v / WARP)} warps)`} onChange={(lanes) => set({ lanes })} />
         <Slider label="reloj" value={Math.min(s.t, Math.ceil(Math.max(cpu, gpu)))} min={0} max={Math.ceil(Math.max(cpu, gpu))} step={0.5} format={(v) => `${fmt(v, 1)} ciclos`} onChange={(t) => set({ t })} />
         <p className="text-[11.5px] leading-5 text-zinc-500">Modelo: un píxel cuesta {CPU_COST} ciclo en un núcleo de CPU y {GPU_COST} en un lane de GPU (más simple y más lento). Un warp son {WARP} lanes que ejecutan la misma instrucción a la vez.</p>
       </PanelSection>
