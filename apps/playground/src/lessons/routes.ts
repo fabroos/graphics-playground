@@ -47,4 +47,5 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm04.04', module: 'm04', slug: 'normales', title: 'Normales de cara y de vértice' },
   { id: 'm04.05', module: 'm04', slug: 'tangent-space', title: 'Tangentes y tangent space' },
   { id: 'm04.06', module: 'm04', slug: 'geometria-indexada', title: 'Geometría indexada y no indexada' },
+  { id: 'm04.07', module: 'm04', slug: 'buffergeometry', title: 'BufferGeometry y BufferAttribute' },
 ]
