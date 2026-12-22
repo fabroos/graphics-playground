@@ -212,7 +212,7 @@ export default defineLesson<S>({
       step: 6,
       options: [
         { id: 'rad', label: 'Math.sin espera radianes: 90 rad no son 90°', correct: true, why: 'Hay que pasar 90 · π/180 = π/2.' },
-        { id: 'prec', label: 'Error de precisión de punto flotante', why: 'El error de float es del orden de 1e-16, no 0.11.' },
+        { id: 'prec', label: 'Error de precisión de punto flotante', why: 'El error del punto flotante (cómo guarda la computadora los números con decimales) es del orden de 1e-16, no 0.11.' },
         { id: 'cos', label: 'Debería usar Math.cos', why: 'cos(90°) es 0; el problema son las unidades.' },
       ],
     },

@@ -274,7 +274,7 @@ export default defineLesson<S>({
       prompt: 'Con el mismo h, ¿por qué conviene la diferencia central?',
       step: 7,
       options: [
-        { id: 'sym', label: 'Al mirar a los dos lados se cancelan errores: el error es O(h²) en vez de O(h)', correct: true, why: 'Por eso en la demo casi coincide con la tangente aun con h grande.' },
+        { id: 'sym', label: 'Al mirar a los dos lados se cancelan errores: con h a la mitad, el error cae a la cuarta parte en vez de a la mitad', correct: true, why: 'Por eso en la demo casi coincide con la tangente aun con h grande.' },
         { id: 'cheap', label: 'Porque evalúa f menos veces', why: 'Evalúa f dos veces, igual que la de adelante.' },
         { id: 'exact', label: 'Porque da la derivada exacta', why: 'Sigue siendo una aproximación; solo que mucho mejor.' },
       ],

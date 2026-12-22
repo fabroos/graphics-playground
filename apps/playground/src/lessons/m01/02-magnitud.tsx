@@ -6,8 +6,16 @@ import { C, fmt } from '@/components/viz/colors'
 import { Mini, MiniArrow, MiniCircle } from '@/components/viz/mini'
 import { defineLesson, type DemoProps } from '../types'
 
-type S = { v: number[]; tri: boolean; unit: boolean; circle: boolean }
-const initial: S = { v: [3, 2], tri: false, unit: false, circle: false }
+/** rank: comparar las distancias de dos enemigos (v y w) al jugador (el origen), con length o con lengthSq. */
+type Rank = '' | 'len' | 'sq'
+type S = { v: number[]; tri: boolean; unit: boolean; circle: boolean; rank: Rank; w: number[] }
+const initial: S = { v: [3, 2], tri: false, unit: false, circle: false, rank: '', w: [-2.5, -1.5] }
+
+const lsq = (p: number[]) => vec2.lengthSq(p)
+/** Cómo se muestra una distancia según el modo de comparación. */
+const measure = (p: number[], rank: Rank) => (rank === 'sq' ? `lengthSq = ${fmt(lsq(p))}` : rank === 'len' ? `length = ${fmt(vec2.length(p))}` : `|v| = ${fmt(vec2.length(p))}`)
+/** La etiqueta va del lado de adentro si la punta está cerca del borde derecho (si no, se corta). */
+const labelAt = (p: number[], label: string, dy: number): [number, number] => (p[0] > 1.6 ? [-(label.length * 8 + 30), dy] : [10, dy])
 
 function Demo({ state: s, set, challenge }: DemoProps<S>) {
   const n = vec2.normalize([0, 0], s.v)
@@ -26,7 +34,19 @@ function Demo({ state: s, set, challenge }: DemoProps<S>) {
           <Text at={[s.v[0], s.v[1] / 2]} dx={s.v[0] >= 0 ? 8 : -8} anchor={s.v[0] >= 0 ? 'start' : 'end'}>y = {fmt(s.v[1], 1)}</Text>
         </>
       )}
-      <Arrow to={s.v} color={C.a} label={`|v| = ${fmt(len)}`} />
+      {s.rank && (
+        <>
+          <Arc r={Math.sqrt(lsq(s.v))} start={0} end={Math.PI * 2 - 1e-3} color={C.a} width={1} />
+          <Arc r={Math.sqrt(lsq(s.w))} start={0} end={Math.PI * 2 - 1e-3} color={C.b} width={1} />
+          <Arrow to={s.w} color={C.b} label={measure(s.w, s.rank)} labelOffset={labelAt(s.w, measure(s.w, s.rank), 18)} />
+          <Text at={lsq(s.w) < lsq(s.v) ? s.w : s.v} dx={12} dy={lsq(s.w) < lsq(s.v) ? 36 : 22} color={C.r} mono={false} weight={650}>
+            más cerca
+          </Text>
+          <Handle at={s.w} color={C.b} snap={0.05} onChange={(p) => set({ w: p })} />
+          <Text at={[0, 0]} dx={-8} dy={-10} anchor="end" color={C.muted} mono={false}>jugador</Text>
+        </>
+      )}
+      <Arrow to={s.v} color={C.a} label={s.rank ? measure(s.v, s.rank) : `|v| = ${fmt(len)}`} labelOffset={s.rank ? labelAt(s.v, measure(s.v, s.rank), -10) : undefined} />
       {s.unit && (len > 1e-6 ? <Arrow to={n} color={C.r} width={4} label="v̂" labelOffset={[-22, -10]} /> : <Text at={[0, 0]} dx={10} dy={-10} color={C.r}>normalize(0) = (0, 0)</Text>)}
       <Dot at={[0, 0]} r={3.5} />
       <Handle at={s.v} color={C.a} snap={0.05} onChange={(p) => set({ v: p })} />
@@ -45,6 +65,39 @@ function Panel({ state: s }: DemoProps<S>) {
           √(<V c={C.a}>{fmt(s.v[0])}</V>² + <V c={C.a}>{fmt(s.v[1])}</V>²) = √{fmt(vec2.lengthSq(s.v))}
         </Eq>
         <p className="text-[12.5px] leading-snug text-zinc-500">Pitágoras: la flecha es la hipotenusa del triángulo que forman sus componentes.</p>
+      </PanelSection>
+      <PanelSection title="Largo al cuadrado">
+        <Eq>
+          lengthSq(v) = <V c={C.a}>{fmt(s.v[0])}</V>² + <V c={C.a}>{fmt(s.v[1])}</V>² = {fmt(lsq(s.v))}
+        </Eq>
+        <p className="text-[12.5px] leading-snug text-zinc-500">
+          Es el largo <b>sin la raíz</b> (length = √lengthSq). Como √ nunca cambia el orden (si a² &lt; b², entonces a &lt; b), sirve para <b>comparar</b> distancias y es más barato. En 3D: x² + y² + z².
+        </p>
+        {s.rank && (
+          <table className="w-full font-mono text-[12.5px] tabular-nums">
+            <thead>
+              <tr className="text-left text-[11px] text-zinc-400">
+                <th className="font-normal" />
+                <th className="font-normal">length</th>
+                <th className="font-normal">lengthSq</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(['v', 'w'] as const).map((k) => {
+                const p = s[k]
+                const near = (k === 'w') === lsq(s.w) < lsq(s.v)
+                return (
+                  <tr key={k} className={near ? 'font-semibold text-zinc-900' : 'text-zinc-500'}>
+                    <td style={{ color: k === 'v' ? C.a : C.b }}>{k}</td>
+                    <td>{fmt(vec2.length(p))}</td>
+                    <td>{fmt(lsq(p))}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        )}
+        {s.rank && <p className="text-[12.5px] leading-snug text-zinc-600">Las dos columnas eligen al mismo enemigo como el más cerca.</p>}
       </PanelSection>
       <PanelSection title="Normalizado">
         <Eq>
@@ -82,7 +135,9 @@ export default defineLesson<S>({
     { caption: <>Un vector v = (3, 2). ¿Cuánto mide la flecha?</>, state: { ...initial }, duration: 3.5 },
     { caption: <>Sus componentes forman un triángulo rectángulo. La flecha es la <b>hipotenusa</b>.</>, state: { tri: true }, duration: 4.5 },
     { caption: <>Pitágoras: <code>|v| = √(x² + y²)</code> = √13 ≈ 3.61.</>, state: {}, duration: 4.5 },
-    { caption: <>Para normalizar dividimos cada componente por el largo. El resultado cae sobre el <b>círculo de radio 1</b>.</>, state: { tri: false, unit: true, circle: true }, duration: 5 },
+    { caption: <>Sin la raíz queda <code>lengthSq = x² + y²</code> = 13: el <b>largo al cuadrado</b>. No es el largo, pero es más barato de calcular (no hay √).</>, state: {}, duration: 5 },
+    { caption: <>¿Qué enemigo está más cerca del jugador? Comparar los lengthSq (13 contra 8.5) da lo mismo que comparar los largos (3.61 contra 2.92): √ nunca cambia el orden.</>, state: { tri: false, rank: 'sq' }, duration: 6.5 },
+    { caption: <>Para normalizar dividimos cada componente por el largo. El resultado cae sobre el <b>círculo de radio 1</b>.</>, state: { rank: '', unit: true, circle: true }, duration: 5 },
     { caption: <>Mové v a donde quieras: v̂ siempre se queda en el círculo. Solo cambia su dirección.</>, state: { v: [-2.2, 2.5] }, duration: 4.5, tween: 2.5 },
     { caption: <>Por eso un shader normaliza las normales: para iluminar solo importa hacia dónde apuntan, no cuánto miden.</>, state: { v: [0.6, -2.8] }, duration: 5, tween: 2.5 },
     { caption: <>Caso borde: el vector cero no tiene dirección. Dividir por 0 daría NaN; @pg/math devuelve (0, 0).</>, state: { v: [0, 0] }, duration: 5, tween: 1.5 },
@@ -90,6 +145,15 @@ export default defineLesson<S>({
   comparisons: [
     { id: 'unit', label: 'Normalizar', options: [{ label: 'Solo v', state: { unit: false } }, { label: 'v y v̂', state: { unit: true, circle: true } }] },
     { id: 'tri', label: 'Pitágoras', options: [{ label: 'Oculto', state: { tri: false } }, { label: 'Triángulo', state: { tri: true } }] },
+    {
+      id: 'rank',
+      label: '¿Qué enemigo está más cerca?',
+      options: [
+        { label: 'Oculto', state: { rank: '' } },
+        { label: 'Con length', state: { rank: 'len' }, note: 'Una raíz por enemigo.' },
+        { label: 'Con lengthSq', state: { rank: 'sq' }, note: 'Sin raíces, y el ganador es el mismo. Mové los enemigos y fijate.' },
+      ],
+    },
   ],
   challenges: [
     {
@@ -118,6 +182,24 @@ export default defineLesson<S>({
       },
       hints: ['El largo de v no importa: solo su dirección.', 'Cualquier v con x = −y y x < 0 funciona, por ejemplo (−2, 2).'],
       solution: { v: [-2, 2] },
+    },
+    {
+      id: 'rank-sq',
+      goal: (
+        <>
+          v = (3, 2) tiene lengthSq = 13. Sin calcular raíces, dejá al enemigo <b>w</b> más cerca que v, pero por poco: <b>lengthSq(w) entre 12 y 13</b>.
+        </>
+      ),
+      setup: { v: [3, 2], w: [-1, -1], rank: 'sq' },
+      score: (s) => 1 - Math.min(1, Math.abs(lsq(s.w) - 12.5) / 12.5),
+      solved: (s) => lsq(s.w) > 12 && lsq(s.w) < 13 && vec2.distance(s.v, [3, 2]) < 0.12,
+      readout: (s) => (
+        <>
+          lengthSq: w {fmt(lsq(s.w))} · v {fmt(lsq(s.v))} — length: w {fmt(vec2.length(s.w))} · v {fmt(vec2.length(s.v))}
+        </>
+      ),
+      hints: ['Necesitás x² + y² entre 12 y 13 para w. Las dos distancias se comparan igual al cuadrado.', 'Por ejemplo w = (−2.4, −2.6): 5.76 + 6.76 = 12.52 < 13, así que w está más cerca.'],
+      solution: { w: [-2.4, -2.6] },
     },
     {
       id: 'triple',
@@ -149,7 +231,7 @@ export default defineLesson<S>({
       id: 'which-unit',
       prompt: 'La flecha punteada es v. ¿Cuál es v normalizado?',
       visual: true,
-      step: 3,
+      step: 5,
       options: [
         { id: 'ok', label: unitOpt([0.8, 0.6], true), correct: true, why: 'Misma dirección que v y termina justo en el círculo de radio 1.' },
         { id: 'long', label: unitOpt([1.6, 1.2]), why: 'Esa es v misma: mide 2, no 1.' },
@@ -160,6 +242,7 @@ export default defineLesson<S>({
     {
       id: 'sq',
       prompt: 'Para saber cuál de dos enemigos está más cerca, ¿por qué alcanza con comparar lengthSq?',
+      step: 4,
       options: [
         { id: 'order', label: 'Porque la raíz no cambia el orden y es más barato no calcularla', correct: true, why: 'Si a² < b² (con a, b ≥ 0) entonces a < b. Te ahorrás un sqrt por enemigo.' },
         { id: 'exact', label: 'Porque lengthSq es más preciso', why: 'La precisión es parecida; la ventaja es de costo.' },

@@ -183,7 +183,7 @@ export default defineLesson<S>({
       score: (s) => 1 - Math.min(1, Math.max(...weights(s).bary.map((v) => Math.abs(v - 1 / 3))) / 0.8),
       solved: (s) => weights(s).bary.every((v) => Math.abs(v - 1 / 3) < 0.03),
       readout: (s) => <>λ = ({weights(s).bary.map((v) => fmt(v, 2)).join(', ')})</>,
-      hints: ['Es el centro de "equilibrio" del triángulo.', 'Es el promedio de los tres vértices: el baricentro.'],
+      hints: ['Es el centro de "equilibrio" del triángulo.', 'Es el promedio de los tres vértices, que se llama baricentro (el punto de equilibrio).'],
       solution: { p: centroid({ ...initial }) },
     },
   ],
@@ -193,7 +193,7 @@ export default defineLesson<S>({
       prompt: '¿Qué se prueba para decidir si un píxel está cubierto?',
       step: 0,
       options: [
-        { id: 'center', label: 'Su centro', correct: true, why: 'Un punto por píxel (sin MSAA). Por eso los bordes salen escalonados.' },
+        { id: 'center', label: 'Su centro', correct: true, why: 'Un punto por píxel, si no hay MSAA (antialiasing con varias muestras por píxel). Por eso los bordes salen escalonados.' },
         { id: 'any', label: 'Si cualquier parte del píxel toca el triángulo', why: 'Eso pintaría de más: dos triángulos vecinos se pisarían.' },
         { id: 'corners', label: 'Sus 4 esquinas', why: 'Las esquinas se comparten entre píxeles; se usa el centro.' },
       ],

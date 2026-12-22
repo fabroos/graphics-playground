@@ -211,7 +211,7 @@ export default defineLesson<S>({
     },
     {
       id: 'mem',
-      prompt: 'Una matriz 2×2 tiene columnas a = (1, 2) y b = (3, 4). ¿Cómo queda en un Float32Array column-major?',
+      prompt: 'Una matriz 2×2 tiene columnas a = (1, 2) y b = (3, 4). ¿Cómo queda guardada en memoria, columna por columna (column-major), como la guarda WebGL?',
       step: 7,
       options: [
         { id: 'col', label: '[1, 2, 3, 4]', correct: true, why: 'Column-major: primero toda la columna a, después toda la b.' },

@@ -221,7 +221,7 @@ export default defineLesson<S>({
       prompt: '¿Qué celdas tienen mod(id.x + id.y, 2.0) = 1?',
       step: 3,
       options: [
-        { id: 'chk', label: 'Las negras de un tablero de ajedrez', correct: true, why: 'Al moverte una celda en x o en y, la suma cambia de paridad.' },
+        { id: 'chk', label: 'Las negras de un tablero de ajedrez', correct: true, why: 'Al moverte una celda en x o en y, la suma cambia de paridad (de par a impar, o al revés).' },
         { id: 'col', label: 'Las columnas impares', why: 'Eso es mod(id.x, 2.0).' },
         { id: 'diag', label: 'Solo las de la diagonal', why: 'Las de la diagonal tienen id.x = id.y y suma par: dan 0.' },
       ],

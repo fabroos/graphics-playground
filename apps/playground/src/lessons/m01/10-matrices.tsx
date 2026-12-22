@@ -196,7 +196,7 @@ export default defineLesson<S>({
       step: 3,
       options: [
         { id: 'i', label: 'Dónde termina î = (1, 0) después de transformar', correct: true, why: 'M·(1, 0) devuelve exactamente la primera columna.' },
-        { id: 'x', label: 'Cuánto se mueve todo en x', why: 'Eso sería una traslación, que una 2×2 no puede hacer.' },
+        { id: 'x', label: 'Cuánto se mueve todo en x', why: 'Eso sería una traslación (mover todo sin girar ni estirar), que una 2×2 no puede hacer.' },
         { id: 'row', label: 'La fila de arriba', why: 'Columna y fila son cosas distintas: la columna es vertical.' },
       ],
     },

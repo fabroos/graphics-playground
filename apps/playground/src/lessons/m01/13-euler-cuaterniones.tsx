@@ -205,7 +205,7 @@ export default defineLesson<S>({
       step: 6,
       options: [
         { id: 'align', label: 'Dos ejes de rotación quedan alineados y se pierde un grado de libertad', correct: true, why: 'Con y = 90°, x y z giran alrededor del mismo eje.' },
-        { id: 'bug', label: 'Un bug de precisión de punto flotante', why: 'Pasa con matemática exacta: es geométrico.' },
+        { id: 'bug', label: 'Un bug de precisión de punto flotante', why: 'Pasa aun con matemática exacta, sin punto flotante (cómo guarda la computadora los números con decimales): es geométrico.' },
         { id: 'limit', label: 'Que los ángulos no pueden pasar de 90°', why: 'Pueden: el problema es la alineación a 90° del eje del medio.' },
       ],
     },

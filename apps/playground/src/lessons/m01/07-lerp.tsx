@@ -201,7 +201,7 @@ export default defineLesson<S>({
       step: 3,
       options: [
         { id: 'past', label: 'El punto queda pasando B, a la misma distancia que A–B', correct: true, why: 'A + 2(B − A) = B + (B − A): extrapola.' },
-        { id: 'clamp', label: 'Se queda en B', why: 'lerp no clampea. Para eso hay que hacer clamp(t, 0, 1) antes.' },
+        { id: 'clamp', label: 'Se queda en B', why: 'lerp no limita t: con t > 1 sigue de largo. Para frenarlo hay que recortar t a [0, 1] antes, con clamp (la próxima lección).' },
         { id: 'a', label: 'Vuelve a A', why: 'No es periódico: sigue en línea recta.' },
       ],
     },
@@ -211,7 +211,7 @@ export default defineLesson<S>({
       step: 6,
       options: [
         { id: 'frames', label: 'Porque a 144 Hz se aplica más veces por segundo', correct: true, why: 'El mismo factor 0.1, más frames por segundo: converge más rápido. damp corrige con dt.' },
-        { id: 'prec', label: 'Por precisión de punto flotante', why: 'La diferencia es enorme y sistemática, no un error de redondeo.' },
+        { id: 'prec', label: 'Por precisión de punto flotante', why: 'El punto flotante (cómo guarda la computadora los números con decimales) se equivoca en decimales lejanos; esta diferencia es enorme y sistemática.' },
         { id: 'lerp', label: 'Porque lerp está mal implementado', why: 'lerp está bien; el problema es usar un factor fijo por frame.' },
       ],
     },

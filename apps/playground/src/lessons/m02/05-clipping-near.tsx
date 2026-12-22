@@ -240,7 +240,7 @@ export default defineLesson<S>({
       step: 2,
       options: [
         { id: 'depth', label: 'La distancia hacia adelante desde la cámara (−z de vista)', correct: true, why: 'Por eso dividir por w achica lo lejano: eso es la perspectiva.' },
-        { id: 'one', label: 'Siempre vale 1', why: 'Eso es en una proyección ortográfica.' },
+        { id: 'one', label: 'Siempre vale 1', why: 'Eso pasa en una proyección ortográfica (sin perspectiva: lo lejano no se achica).' },
         { id: 'fov', label: 'El ángulo de visión', why: 'El fov está en la matriz, no en cada vértice.' },
       ],
     },

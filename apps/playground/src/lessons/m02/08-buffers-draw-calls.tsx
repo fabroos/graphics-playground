@@ -447,7 +447,7 @@ export default defineLesson<S>({
   Demo,
   Panel,
   steps: [
-    { caption: <>Un buffer es memoria cruda: 15 floats seguidos, 60 bytes. La GPU no sabe qué es cada número.</>, state: { ...initial, view: 'buffer' }, duration: 4.5 },
+    { caption: <>Un buffer es memoria cruda: 15 floats seguidos, 60 bytes. Acá está <b>intercalado</b>: x y r g b de un vértice, después los del siguiente. La GPU no sabe qué es cada número.</>, state: { ...initial, view: 'buffer' }, duration: 4.5 },
     { caption: <><code>aPos</code>: 2 floats por vértice, y el siguiente vértice está <b>20 bytes</b> después (el stride).</>, state: {}, duration: 4.5 },
     { caption: <><code>aColor</code>: 3 floats, mismo stride, pero arranca en el byte <b>8</b> (el offset), justo después de x e y.</>, state: {}, duration: 5 },
     { caption: <>Rompelo: con offset 0, los colores salen de las posiciones. Un valor negativo como color es negro.</>, state: { colOffset: 0 }, duration: 5 },

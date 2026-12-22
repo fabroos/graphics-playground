@@ -319,7 +319,7 @@ export default defineLesson<S>({
       options: [
         { id: 'par', label: 'En una recta paralela al lado BC', correct: true, why: 'α mide la distancia a BC (relativa a la de A): constante sobre paralelas a BC.' },
         { id: 'circ', label: 'En un círculo alrededor de A', why: 'Los pesos son lineales: sus curvas de nivel son rectas.' },
-        { id: 'med', label: 'En la mediana que sale de A', why: 'Sobre la mediana β = γ, pero α cambia.' },
+        { id: 'med', label: 'En la mediana que sale de A', why: 'Sobre la mediana (la recta de A al punto medio de BC), β = γ, pero α cambia.' },
       ],
     },
     {

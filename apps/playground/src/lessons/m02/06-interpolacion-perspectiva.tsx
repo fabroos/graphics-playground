@@ -206,7 +206,7 @@ export default defineLesson<S>({
       step: 4,
       options: [
         { id: 'w', label: 'uv/w y 1/w, y después divide', correct: true, why: 'Esas dos cantidades sí son lineales en pantalla.' },
-        { id: 'z', label: 'La profundidad z del depth buffer', why: 'El depth no se usa para interpolar atributos.' },
+        { id: 'z', label: 'La profundidad z del depth buffer', why: 'El depth no se usa para interpolar los datos de los vértices (color, uv).' },
         { id: 'more', label: 'Subdivide el triángulo en muchos más chicos', why: 'Eso era un truco de software viejo; la GPU lo resuelve exacto con 1/w.' },
       ],
     },
@@ -217,7 +217,7 @@ export default defineLesson<S>({
       options: [
         { id: 'samew', label: 'Cuando todos los vértices tienen el mismo w (de frente a la cámara)', correct: true, why: 'Con w iguales, dividir por w no cambia los pesos.' },
         { id: 'small', label: 'Cuando el triángulo es chico en pantalla', why: 'Ayuda a que se note menos, pero sigue siendo distinto si los w difieren.' },
-        { id: 'ortho', label: 'Nunca', why: 'De frente (o en proyección ortográfica) dan exactamente igual.' },
+        { id: 'ortho', label: 'Nunca', why: 'De frente, o en una proyección ortográfica (sin perspectiva: lo lejano no se achica), dan exactamente igual.' },
       ],
     },
   ],

@@ -131,9 +131,10 @@ scripts/          register-lessons.py (regenera registry.ts y routes.ts), shot.m
 
 1. Crear `apps/playground/src/lessons/mXX/NN-slug.tsx` que exporte `defineLesson<S>({...})`.
 2. Desde `apps/playground`: `python3 ../../scripts/register-lessons.py`.
-3. `pnpm test`. Los tests verifican que cada pregunta tenga exactamente una opción correcta y
-   un "por qué" en todas, que cada desafío no arranque resuelto y que su solución pase su
-   propio chequeo, y que la demo renderice en cada paso.
+3. `pnpm test`. Los tests verifican que ningún término se use antes de presentarlo, que cada
+   pregunta tenga exactamente una opción correcta y un "por qué" en todas, que cada desafío no
+   arranque resuelto y que su solución pase su propio chequeo, y que la demo renderice en cada
+   paso.
 
 ## Tests
 
@@ -143,6 +144,13 @@ scripts/          register-lessons.py (regenera registry.ts y routes.ts), shot.m
   de shader.
 - **Lecciones**: datos (preguntas, desafíos, rutas) y un smoke test de render por paso y por
   desafío.
+- **Términos presentados antes de usarse** (`tests/unit/terms.test.ts`): todo término técnico
+  de una pregunta, un desafío o un caption tiene que aparecer antes en el material de esa
+  lección o de una anterior (intro, captions, comparaciones y el texto del panel y la demo en
+  cada paso, renderizados en node), o explicarse ahí mismo entre paréntesis. Detecta tokens de
+  código (camelCase, `fn(`, `gl_x`, siglas) sin lista previa, y además un glosario curado de
+  jerga (column-major, stride, baricéntricas, shadow map...). Para un término nuevo de jerga,
+  sumarlo a `GLOSSARY`.
 - **Persistencia**: `storage.ts` en unit (migración, versión futura, JSON roto, entradas
   inválidas, debounce, cupo lleno, storage bloqueado) y `scripts/e2e.mjs` contra el build: demo,
   desafío con pistas y paso del play sobreviven a recargar; "Continuar", "Reiniciar lección" y

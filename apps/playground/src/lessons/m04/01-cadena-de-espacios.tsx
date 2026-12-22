@@ -418,7 +418,7 @@ export default defineLesson<S>({
       step: 3,
       options: [
         { id: 'depth', label: 'La distancia del vértice a la cámara a lo largo de la mirada (−z de vista)', correct: true, why: 'La última fila de P copia −z en w. Dividir por w achica lo lejano: eso es la perspectiva.' },
-        { id: 'one', label: 'Siempre 1', why: 'Eso pasa con la ortográfica. En perspectiva, w cambia con la profundidad.' },
+        { id: 'one', label: 'Siempre 1', why: 'Eso pasa con una proyección ortográfica (sin perspectiva: lo lejano no se achica). En perspectiva, w cambia con la profundidad.' },
         { id: 'weight', label: 'Un peso que el artista elige por vértice', why: 'w lo calcula la matriz de proyección; no es un dato de la malla.' },
       ],
     },
@@ -437,9 +437,9 @@ export default defineLesson<S>({
       prompt: 'La casa está a mitad de camino entre near y far, pero en NDC queda casi en el fondo. ¿Por qué?',
       step: 4,
       options: [
-        { id: 'nonlinear', label: 'Porque la z de NDC va como 1/distancia: casi todo el rango se usa cerca del near', correct: true, why: 'z_ndc = a + b / z. La precisión del depth buffer se concentra adelante.' },
+        { id: 'nonlinear', label: 'Porque la z de NDC va como 1/distancia: casi todo el rango se usa cerca del near', correct: true, why: 'La z en NDC vale a + b / z. La precisión del depth buffer se concentra adelante.' },
         { id: 'bug', label: 'Porque el near está mal configurado', why: 'Pasa con cualquier near > 0; achicar el near lo empeora.' },
-        { id: 'ortho', label: 'Porque la cámara es ortográfica', why: 'En ortográfica z sí es lineal. Es la perspectiva la que la deforma.' },
+        { id: 'ortho', label: 'Porque la cámara es ortográfica', why: 'En una proyección ortográfica (sin perspectiva: lo lejano no se achica), z sí es lineal. Es la perspectiva la que la deforma.' },
       ],
     },
   ],

@@ -251,7 +251,7 @@ function Panel({ state: s, set, challenge }: DemoProps<S>) {
         )}
         <Eq className="text-[12px]">pasa ⇔ %(|Δ| &gt; tol) ≤ permitido</Eq>
       </PanelSection>
-      <PanelSection title="Cuánto difiere cada píxel (|Δ| en /255)">
+      <PanelSection title="Histograma: cuántos píxeles difieren y por cuánto (|Δ| en /255)">
         <Histogram d={d} tol={tol} />
         <p className="text-[11.5px] leading-snug text-zinc-500">Escala logarítmica. Los bordes corridos caen a la derecha (cambian de color entero); el redondeo, a la izquierda.</p>
       </PanelSection>
@@ -367,7 +367,7 @@ export default defineLesson<S>({
       prompt: 'El mismo frame, renderizado en dos GPUs distintas, no da exactamente los mismos píxeles. ¿Por qué?',
       step: 5,
       options: [
-        { id: 'hw', label: 'Cada GPU redondea y rasteriza los bordes con pequeñas diferencias que la especificación permite', correct: true, why: 'La especificación deja margen en precisión y en las reglas de cobertura: los resultados son casi, no exactamente, iguales.' },
+        { id: 'hw', label: 'Cada GPU redondea y rasteriza los bordes con pequeñas diferencias que la especificación (las reglas escritas de WebGL) permite', correct: true, why: 'La especificación deja margen en precisión y en las reglas de cobertura: los resultados son casi, no exactamente, iguales.' },
         { id: 'bug', label: 'Porque una de las dos tiene un bug en el driver', why: 'Puede pasar, pero diferencias chicas en bordes y redondeo son normales y esperables.' },
         { id: 'random', label: 'Porque la GPU agrega ruido a propósito', why: 'El render es determinista en una misma GPU; la diferencia viene del hardware, no de ruido agregado.' },
       ],

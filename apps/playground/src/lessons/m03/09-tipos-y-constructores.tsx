@@ -311,7 +311,7 @@ export default defineLesson<S>({
       step: 7,
       options: [
         { id: 'cw', label: 'vec3(2.0, 1.0, 3.0)', correct: true, why: 'Componente a componente: 1·2, 2·0.5, 3·1.' },
-        { id: 'dot', label: '6.0', why: 'Eso sería dot(a, b), que suma los productos. * no suma.' },
+        { id: 'dot', label: '6.0', why: 'Eso sería el producto punto (dot en GLSL), que suma los productos. * no suma.' },
         { id: 'err', label: 'No compila', why: 'Son del mismo tamaño: se multiplican componente a componente.' },
       ],
     },

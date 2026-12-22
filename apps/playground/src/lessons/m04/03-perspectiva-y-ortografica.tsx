@@ -313,7 +313,7 @@ export default defineLesson<S>({
     },
     {
       id: 'sun',
-      prompt: '¿Qué proyección se usa para el shadow map de una luz direccional (el sol)?',
+      prompt: '¿Qué proyección se usa para el shadow map (la imagen de profundidad que se renderiza desde la luz para saber qué queda en sombra) de una luz direccional (el sol)?',
       step: 7,
       options: [
         { id: 'ortho', label: 'Ortográfica: los rayos del sol llegan paralelos', correct: true, why: 'Una luz "en el infinito" es justamente una proyección ortográfica.' },

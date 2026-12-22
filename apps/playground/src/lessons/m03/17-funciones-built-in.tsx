@@ -367,7 +367,7 @@ export default defineLesson<S>({
       options: [
         { id: 'w', label: 'Porque el verde pesa 0.72 y el azul solo 0.07', correct: true, why: 'El ojo es mucho más sensible al verde: dot pondera cada canal.' },
         { id: 'sum', label: 'Porque tiene más canales encendidos y dot los cuenta', why: 'Si pesaran igual, el amarillo sería el doble que el azul. Es mucho más que eso: 0.93 contra 0.07.' },
-        { id: 'gamma', label: 'Por la corrección gamma', why: 'Acá no hay gamma: es solo la suma pesada de dot.' },
+        { id: 'hue', label: 'Porque el amarillo es un color más saturado', why: 'Los dos son puros (saturados al máximo). La diferencia está en los pesos de dot.' },
       ],
     },
   ],

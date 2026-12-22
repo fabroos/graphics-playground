@@ -226,7 +226,7 @@ export default defineLesson<S>({
       options: [
         { id: 'convex', label: 'En un objeto convexo, las caras de frente nunca se tapan entre sí', correct: true, why: 'Al descartar las de atrás, lo que queda no se superpone.' },
         { id: 'depth', label: 'Porque el culling también escribe profundidad', why: 'El culling no toca el depth buffer: descarta antes de rasterizar.' },
-        { id: 'luck', label: 'Por el orden de los índices del cubo', why: 'Con culling, cualquier orden funciona para un convexo.' },
+        { id: 'luck', label: 'Por el orden en que se listan los vértices del cubo', why: 'Con culling, cualquier orden funciona para un convexo.' },
       ],
     },
     {
@@ -236,7 +236,7 @@ export default defineLesson<S>({
       options: [
         { id: 'zoom', label: 'Los objetos se ven más grandes y con menos perspectiva', correct: true, why: 'Es un teleobjetivo: ángulo de visión más chico.' },
         { id: 'far', label: 'Los objetos se alejan de la cámara', why: 'La cámara no se mueve; cambia cuánto del mundo entra en pantalla.' },
-        { id: 'clip', label: 'Se recortan los objetos cercanos', why: 'Eso depende del plano near, no del fov.' },
+        { id: 'clip', label: 'Se recortan los objetos cercanos', why: 'Eso depende del plano near (el corte más cercano de la cámara), no del fov.' },
       ],
     },
   ],

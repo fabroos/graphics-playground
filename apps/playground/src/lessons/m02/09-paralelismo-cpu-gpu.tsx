@@ -275,7 +275,7 @@ export default defineLesson<S>({
       prompt: '¿Qué es un warp?',
       step: 4,
       options: [
-        { id: 'group', label: 'Un grupo de lanes (32 en NVIDIA) que ejecutan la misma instrucción a la vez, cada uno con sus datos', correct: true, why: 'SIMT: una instrucción, muchos hilos. AMD lo llama wavefront.' },
+        { id: 'group', label: 'Un grupo de lanes (32 en NVIDIA) que ejecutan la misma instrucción a la vez, cada uno con sus datos', correct: true, why: 'En inglés se dice SIMT (una instrucción, muchos hilos). AMD llama wavefront (frente de onda) a lo mismo.' },
         { id: 'core', label: 'Un núcleo independiente que puede correr otro programa', why: 'Los lanes de un warp no van cada uno por su lado: comparten la instrucción.' },
         { id: 'tex', label: 'Una distorsión de la textura', why: 'Es el otro significado de "warp", no este.' },
       ],

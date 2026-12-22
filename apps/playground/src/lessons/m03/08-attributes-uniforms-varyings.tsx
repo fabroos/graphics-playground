@@ -227,10 +227,10 @@ export default defineLesson<S>({
     },
     {
       id: 'flat',
-      prompt: '¿Qué hace el calificador flat en un varying?',
+      prompt: '¿Qué hace la palabra flat delante de un varying?',
       step: 5,
       options: [
-        { id: 'no', label: 'Que no se interpole: todo el triángulo usa el valor de un vértice', correct: true, why: 'En WebGL2 es el último vértice del triángulo (el "provoking vertex").' },
+        { id: 'no', label: 'Que no se interpole: todo el triángulo usa el valor de un vértice', correct: true, why: 'En WebGL2 es el último vértice del triángulo, que se llama provoking vertex (el que "provoca" el valor).' },
         { id: 'z', label: 'Que el triángulo quede plano en z', why: 'No tiene que ver con la posición: solo con la interpolación.' },
         { id: 'fast', label: 'Que el shader corra una sola vez', why: 'El fragment shader sigue corriendo por cada píxel.' },
       ],
