@@ -11,4 +11,3 @@ __screenshots__
 test-results
 next-env.d.ts
 .vitest/
-*.tsbuildinfo

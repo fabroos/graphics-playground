@@ -147,12 +147,12 @@ export default defineLesson<S>({
     {
       id: 'perpendicular',
       goal: <>Mové <b>a</b> hasta que <b>a · b = 0</b>.</>,
-      setup: { a: [2.5, 1.5], b: [1.5, 1], proj: true },
+      setup: { a: [2.5, 0.2], b: [1, 2], proj: true },
       score: (s) => 1 - Math.min(1, Math.abs(cosOf(s))),
       solved: (s) => Math.abs(cosOf(s)) < 0.03 && vec2.length(s.a) > 0.5,
       readout: (s) => <>a · b = {fmt(dotOf(s))}</>,
       hints: ['El producto punto es cero cuando la sombra de a sobre b desaparece.', 'Buscá que a y b formen un ángulo recto (90°).', 'Probá con a = (−by, bx): es b rotado 90°.'],
-      solution: { a: [-1, 1.5] },
+      solution: { a: [-2, 1] },
     },
     {
       id: 'six',

@@ -29,8 +29,8 @@ correctos, no para evaluar al que aprende.
   datos) porque una demo por concepto se entendía mejor así.
 - **Módulo 02 parcial**: 4 lecciones (pipeline, rasterización, triángulo, cubo). Lo pendiente
   está en `ROADMAP.md` y en la home como "Próximamente".
-- **TypeScript 5.9** en lugar de 7: el toolchain de Next 16 y Vitest todavía asume la API de
-  `tsc` 5.x.
+- **TypeScript 5.9** (la línea estable de `tsc` en JS) en lugar de 7: se eligió por
+  compatibilidad con las herramientas del stack. TS 7 no se probó.
 - **`apps/playground/AGENTS.md`** lo genera `next dev` (reglas de Next para agentes). No es el
   modo tutor del plan original; se dejó porque Next lo regenera.
 
