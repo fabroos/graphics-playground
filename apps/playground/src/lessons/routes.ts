@@ -25,4 +25,5 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm02.09', module: 'm02', slug: 'paralelismo-cpu-gpu', title: 'Paralelismo: CPU vs GPU' },
   { id: 'm03.01', module: 'm03', slug: 'coordenadas-uv', title: 'Coordenadas UV' },
   { id: 'm03.02', module: 'm03', slug: 'swizzling', title: 'Swizzling' },
+  { id: 'm03.03', module: 'm03', slug: 'step-smoothstep-mix', title: 'step, smoothstep y mix' },
 ]

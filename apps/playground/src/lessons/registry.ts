@@ -27,9 +27,10 @@ import m02_08 from './m02/08-buffers-draw-calls'
 import m02_09 from './m02/09-paralelismo-cpu-gpu'
 import m03_01 from './m03/01-coordenadas-uv'
 import m03_02 from './m03/02-swizzling'
+import m03_03 from './m03/03-step-smoothstep-mix'
 
 /** Todas las lecciones construidas, en orden. */
-export const LESSONS: Lesson<Plain>[] = [m01_01, m01_02, m01_03, m01_04, m01_05, m01_06, m01_07, m01_08, m01_09, m01_10, m01_11, m01_12, m01_13, m01_14, m02_01, m02_02, m02_03, m02_04, m02_05, m02_06, m02_07, m02_08, m02_09, m03_01, m03_02]
+export const LESSONS: Lesson<Plain>[] = [m01_01, m01_02, m01_03, m01_04, m01_05, m01_06, m01_07, m01_08, m01_09, m01_10, m01_11, m01_12, m01_13, m01_14, m02_01, m02_02, m02_03, m02_04, m02_05, m02_06, m02_07, m02_08, m02_09, m03_01, m03_02, m03_03]
 
 export interface ModuleWithLessons extends ModuleInfo {
   lessons: Lesson<Plain>[]
