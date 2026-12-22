@@ -4,13 +4,14 @@
  * inicial, en cada paso del modo play y en cada desafío (inicio, solución y objetivo).
  */
 import { describe, expect, it } from 'vitest'
-import { renderShaderPixels, type ShaderDef } from '@/components/viz/shader'
+import { compileErrors, renderShaderPixels, type ShaderDef } from '@/components/viz/shader'
 import { meshTwinPixels, renderMeshPixels, type MeshDef } from '@/components/viz/mesh'
 import { twinPixels } from '@/lib/glsl'
 import type { Lesson } from '@/lessons/types'
 import type { Plain } from '@/lib/tween'
 
-type Mod = { default: Lesson<Plain>; shader?: ShaderDef<Plain>; mesh?: MeshDef<Plain> }
+/** `compiles` y `variants`: lecciones donde algunos estados no compilan a propósito. */
+type Mod = { default: Lesson<Plain>; shader?: ShaderDef<Plain>; mesh?: MeshDef<Plain>; compiles?: (s: Plain) => boolean; variants?: Plain[] }
 const mods = import.meta.glob<Mod>('../../apps/playground/src/lessons/m03/*.tsx', { eager: true })
 
 function states(lesson: Lesson<Plain>) {
@@ -42,6 +43,7 @@ for (const [path, mod] of Object.entries(mods)) {
   if (!mod.shader && !mod.mesh) continue
   describe(`${mod.default.number} ${mod.default.title} (GPU = gemelo)`, () => {
     for (const [name, s] of states(mod.default)) {
+      if (mod.compiles && !mod.compiles(s)) continue
       it(name, () => {
         const [gpu, ts, w, h] = render(mod, s)
         let bad = 0
@@ -50,5 +52,15 @@ for (const [path, mod] of Object.entries(mods)) {
         expect(bad / (w * h), `${path}: ${bad} píxeles distintos`).toBeLessThan(0.01)
       })
     }
+  })
+}
+
+// Las lecciones que marcan qué compila y qué no: las marcas tienen que coincidir con el compilador real.
+for (const [path, mod] of Object.entries(mods)) {
+  if (!mod.shader || !mod.compiles || !mod.variants) continue
+  const { shader, compiles, variants } = mod
+  it(`${mod.default.number}: qué compila coincide con el compilador real`, () => {
+    const wrong = variants.filter((s) => compileErrors(shader.body(s)).length === 0 !== compiles(s))
+    expect(wrong.map((s) => JSON.stringify(s)), path).toEqual([])
   })
 }

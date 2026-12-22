@@ -79,6 +79,36 @@ export function LiveShader({ body, uniforms, width, height, className, children 
   )
 }
 
+let checker: WebGL2RenderingContext | null = null
+const verdicts = new Map<string, CompileError[]>()
+export type CompileError = { line: number | null; message: string }
+/**
+ * Compila un cuerpo de fragment shader con el compilador GLSL real del navegador (en un contexto
+ * oculto) y devuelve los errores, con el número de línea del cuerpo tal como lo muestra ShaderCode.
+ */
+export function compileErrors(body: string): CompileError[] {
+  const hit = verdicts.get(body)
+  if (hit) return hit
+  if (!checker) checker = document.createElement('canvas').getContext('webgl2')
+  const gl = checker
+  if (!gl) return []
+  const sh = gl.createShader(gl.FRAGMENT_SHADER)!
+  gl.shaderSource(sh, fullSource(body))
+  gl.compileShader(sh)
+  const out: CompileError[] = []
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    const offset = PRELUDE.split('\n').length - 1 + (body.match(/^\n*/)?.[0].length ?? 0)
+    for (const raw of (gl.getShaderInfoLog(sh) ?? '').split('\n')) {
+      const m = raw.match(/^ERROR:\s*\d+:(\d+):\s*(.*)$/)
+      if (m) out.push({ line: Number(m[1]) - offset, message: m[2].trim() })
+      else if (raw.trim() && !/compilation errors/i.test(raw)) out.push({ line: null, message: raw.trim() })
+    }
+  }
+  gl.deleteShader(sh)
+  verdicts.set(body, out)
+  return out
+}
+
 /** Renderiza un shader fuera de pantalla y devuelve los píxeles (para tests). */
 export function renderShaderPixels(body: string, uniforms: UniformValues, w: number, h: number) {
   const cv = document.createElement('canvas')
@@ -113,7 +143,7 @@ export function stateDiff<S>(def: ShaderDef<S>, a: S, b: S) {
 const indent = (l: string) => l.length - l.trimStart().length
 
 /** Código del shader con números de línea, líneas resaltadas (por marca) y el valor vivo de cada uniform. */
-export function ShaderCode({ body, focus, uniforms, className }: { body: string; focus?: string; uniforms?: UniformValues; className?: string }) {
+export function ShaderCode({ body, focus, uniforms, error, className }: { body: string; focus?: string; uniforms?: UniformValues; /** Marca de las líneas que no compilan (se pintan en rojo). */ error?: string; className?: string }) {
   const tags = new Set((focus ?? '').split(/\s+/).filter(Boolean))
   const lines = body.replace(/^\n+|\n+$/g, '').split('\n')
   return (
@@ -121,13 +151,14 @@ export function ShaderCode({ body, focus, uniforms, className }: { body: string;
       {lines.map((raw, i) => {
         const tag = raw.match(/\/\/@([\w ]+)$/)?.[1].split(' ') ?? []
         const line = raw.replace(/[ \t]*\/\/@[\w ]+$/, '')
-        const hl = tag.some((t) => tags.has(t))
+        const bad = !!error && tag.includes(error)
+        const hl = !bad && tag.some((t) => tags.has(t))
         const u = line.match(/^\s*uniform\s+\w+\s+(\w+);/)?.[1]
         const val = u && uniforms?.[u] !== undefined ? uniforms[u] : undefined
         return (
-          <div key={i} className={cn('flex px-3', hl && 'bg-amber-300/15')}>
-            <span className={cn('w-7 shrink-0 select-none pr-2 text-right', hl ? 'text-amber-300' : 'text-zinc-600')}>{i + 1}</span>
-            <span className={cn('min-w-0 whitespace-pre-wrap break-words', hl && 'text-white')} style={{ paddingLeft: `${indent(line) + 2}ch`, textIndent: `-2ch` }}>
+          <div key={i} className={cn('flex px-3', hl && 'bg-amber-300/15', bad && 'bg-rose-500/20')}>
+            <span className={cn('w-7 shrink-0 select-none pr-2 text-right', hl ? 'text-amber-300' : bad ? 'text-rose-400' : 'text-zinc-600')}>{i + 1}</span>
+            <span className={cn('min-w-0 whitespace-pre-wrap break-words', (hl || bad) && 'text-white', bad && 'underline decoration-rose-400 decoration-wavy underline-offset-4')} style={{ paddingLeft: `${indent(line) + 2}ch`, textIndent: `-2ch` }}>
               {line.trimStart() || ' '}
               {val !== undefined && <span className="text-emerald-400">{'  // = ' + (typeof val === 'number' ? fmt(val, 2) : `(${Array.from(val).map((x) => fmt(x, 2)).join(', ')})`)}</span>}
             </span>
