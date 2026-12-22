@@ -175,3 +175,38 @@ export function uniquePositions(s: Soup) {
   for (let i = 0; i < s.length / 3; i++) set.add(s.slice(i * 3, i * 3 + 3).map((v) => Math.round(v * 1e4)).join(','))
   return set.size
 }
+
+/**
+ * Tangentes por vértice (xyz + signo w) a partir de posiciones, normales, uv e índices:
+ * por triángulo, T y B salen de resolver [e1 e2] = [T B] · [Δuv]; se acumulan por vértice,
+ * T se hace perpendicular a N (Gram-Schmidt) y w guarda si el marco es derecho o zurdo.
+ */
+export function computeTangents(pos: number[], normal: number[], uv: number[], index: number[]): number[] {
+  const n = pos.length / 3
+  const tan = new Float64Array(n * 3), bit = new Float64Array(n * 3)
+  for (let t = 0; t + 2 < index.length; t += 3) {
+    const [i0, i1, i2] = [index[t], index[t + 1], index[t + 2]]
+    const e1 = [0, 1, 2].map((k) => pos[i1 * 3 + k] - pos[i0 * 3 + k]), e2 = [0, 1, 2].map((k) => pos[i2 * 3 + k] - pos[i0 * 3 + k])
+    const du1 = uv[i1 * 2] - uv[i0 * 2], dv1 = uv[i1 * 2 + 1] - uv[i0 * 2 + 1]
+    const du2 = uv[i2 * 2] - uv[i0 * 2], dv2 = uv[i2 * 2 + 1] - uv[i0 * 2 + 1]
+    const det = du1 * dv2 - du2 * dv1
+    if (Math.abs(det) < 1e-12) continue
+    const r = 1 / det
+    for (const i of [i0, i1, i2])
+      for (let k = 0; k < 3; k++) {
+        tan[i * 3 + k] += (e1[k] * dv2 - e2[k] * dv1) * r
+        bit[i * 3 + k] += (e2[k] * du1 - e1[k] * du2) * r
+      }
+  }
+  const out: number[] = []
+  for (let i = 0; i < n; i++) {
+    const N = [normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2]]
+    const T = [tan[i * 3], tan[i * 3 + 1], tan[i * 3 + 2]]
+    const d = N[0] * T[0] + N[1] * T[1] + N[2] * T[2]
+    const t = norm([T[0] - N[0] * d, T[1] - N[1] * d, T[2] - N[2] * d])
+    const c = [N[1] * t[2] - N[2] * t[1], N[2] * t[0] - N[0] * t[2], N[0] * t[1] - N[1] * t[0]]
+    const w = c[0] * bit[i * 3] + c[1] * bit[i * 3 + 1] + c[2] * bit[i * 3 + 2] < 0 ? -1 : 1
+    out.push(t[0], t[1], t[2], w)
+  }
+  return out
+}

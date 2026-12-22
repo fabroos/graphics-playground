@@ -45,4 +45,5 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm04.02', module: 'm04', slug: 'coordenadas-homogeneas', title: 'Coordenadas homogéneas' },
   { id: 'm04.03', module: 'm04', slug: 'perspectiva-y-ortografica', title: 'Perspectiva y ortográfica' },
   { id: 'm04.04', module: 'm04', slug: 'normales', title: 'Normales de cara y de vértice' },
+  { id: 'm04.05', module: 'm04', slug: 'tangent-space', title: 'Tangentes y tangent space' },
 ]
