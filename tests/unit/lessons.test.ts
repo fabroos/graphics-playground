@@ -16,7 +16,7 @@ describe('registro de lecciones', () => {
   })
   it('el módulo 01 está completo (14 lecciones) y el 02 tiene al menos 4', () => {
     expect(LESSONS.filter((l) => l.module === 'm01')).toHaveLength(14)
-    expect(LESSONS.filter((l) => l.module === 'm02').length).toBeGreaterThanOrEqual(4)
+    expect(LESSONS.filter((l) => l.module === 'm02').length).toBeGreaterThanOrEqual(9)
   })
 })
 

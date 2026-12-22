@@ -22,4 +22,5 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm02.06', module: 'm02', slug: 'interpolacion-perspectiva', title: 'Interpolación con corrección de perspectiva' },
   { id: 'm02.07', module: 'm02', slug: 'blending', title: 'Blending y transparencia' },
   { id: 'm02.08', module: 'm02', slug: 'buffers-vaos-draw-calls', title: 'Buffers, VAOs y draw calls' },
+  { id: 'm02.09', module: 'm02', slug: 'paralelismo-cpu-gpu', title: 'Paralelismo: CPU vs GPU' },
 ]
