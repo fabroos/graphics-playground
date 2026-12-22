@@ -2,11 +2,12 @@
 import { mat4 } from '@pg/math'
 import { MeshStage, meshStateDiff, type Mesh, type MeshDef } from '@/components/viz/mesh'
 import { Plot2D, Segment, Dot, Text } from '@/components/viz/plot2d'
-import { Eq, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, Eq, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { Mat4View } from '@/components/viz/matrix'
 import { ShaderCode, targetState } from '@/components/viz/shader'
 import { computeTangents, mulPoint } from '@/lib/meshes'
+import { useEffect, useRef, useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 
 type Shape = 'plane' | 'cylinder'
@@ -265,6 +266,9 @@ function Panel({ state: s, set }: DemoProps<S>) {
           Columnas: <b style={{ color: C.a }}>T</b> (hacia donde crece u), <b style={{ color: C.r }}>B</b> (hacia donde crece v) y <b style={{ color: C.b }}>N</b>. Signo w = <b className="font-mono">{f.w > 0 ? '+1' : '−1'}</b>.
         </p>
         <Eq className="text-[12px]">n_mundo = TBN · n_textura</Eq>
+        <p className="text-[12px] leading-snug text-zinc-500">
+          En un archivo, el normal map guarda n_textura como un color: rgb = n · 0.5 + 0.5. La normal que no se inclina, (0, 0, 1), queda (0.5, 0.5, 1): por eso los normal maps son celestes. El shader lo deshace con rgb · 2 − 1 y recién ahí aplica TBN.
+        </p>
       </PanelSection>
       <PanelSection title="Fragment shader">
         <Segmented value={s.mode} onChange={(mode) => set({ mode, focus: 'tbn' })} size="sm" options={[{ value: 'tbn', label: 'TBN' }, { value: 'noW', label: 'Sin w' }, { value: 'world', label: 'Sin TBN' }, { value: 'none', label: 'Sin mapa' }]} />
@@ -288,6 +292,103 @@ const FIX_T: Partial<S> = { shape: 'cylinder', mode: 'tbn', mirror: false, rotY:
 const MIRROR_T: Partial<S> = { shape: 'cylinder', mode: 'tbn', mirror: true, rotY: 0, light: 0.9, gizmo: false }
 /** Cuánto difiere "sin TBN" de lo correcto en el plano, con el giro actual. */
 const hideErr = (s: S) => meshStateDiff(mesh, { ...s, mode: 'world', gizmo: false }, { ...s, mode: 'tbn', gizmo: false })
+
+/* ---------------- ¿Dónde se usa? ---------------- */
+
+const NM_W = 560, NM_H = 280, NM_RX = 280, NM_RY = 140
+type NmView = 'lit' | 'flat' | 'map'
+/** Relieve de una billetera de cuero en (u, v) ∈ [0, 2] × [0, 1]: costura, logo grabado, remaches y grano. */
+function leather(u: number, v: number) {
+  const px = u - 1, py = v - 0.5
+  // costura: un rectángulo redondeado, cortado en puntadas
+  const b = [0.84, 0.36], r = 0.08
+  const qx = Math.abs(px) - b[0] + r, qy = Math.abs(py) - b[1] + r
+  const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r
+  const along = qx > qy ? py : px
+  let h = -0.25 * Math.exp(-((d / 0.018) ** 2)) + 0.55 * Math.exp(-((d / 0.011) ** 2)) * (Math.sin(along * 75) > 0 ? 1 : 0)
+  // logo: un anillo y un rombo en relieve
+  const rr = Math.hypot(px, py)
+  h += 0.6 * Math.exp(-(((rr - 0.22) / 0.025) ** 2))
+  const diamond = Math.abs(px) * 0.8 + Math.abs(py) - 0.1
+  h += 0.5 / (1 + Math.exp(diamond / 0.018))
+  // remaches en las esquinas
+  for (const [cx, cy] of [[-0.66, -0.22], [0.66, -0.22], [-0.66, 0.22], [0.66, 0.22]]) {
+    const q = 1 - ((px - cx) ** 2 + (py - cy) ** 2) / 0.04 ** 2
+    if (q > 0) h += 0.9 * Math.sqrt(q)
+  }
+  // grano del cuero
+  return h + 0.008 * (Math.sin(u * 230 + Math.sin(v * 40)) * Math.sin(v * 190 + Math.sin(u * 33)) + Math.sin(u * 97 + v * 143))
+}
+let nmCache: Float32Array | null = null
+/** El normal map: la normal de la superficie en cada texel, en el espacio de la textura. */
+function nmData() {
+  if (nmCache) return nmCache
+  const out = new Float32Array(NM_RX * NM_RY * 3), e = 1 / NM_RX, k = 0.06
+  for (let j = 0; j < NM_RY; j++)
+    for (let i = 0; i < NM_RX; i++) {
+      const u = ((i + 0.5) / NM_RX) * 2, v = 1 - (j + 0.5) / NM_RY
+      const du = (leather(u + e, v) - leather(u - e, v)) / (2 * e), dv = (leather(u, v + e) - leather(u, v - e)) / (2 * e)
+      out.set(unit([-du * k, -dv * k, 1]), (j * NM_RX + i) * 3)
+    }
+  return (nmCache = out)
+}
+
+function NormalMapProduct() {
+  const [light, setLight] = useState<[number, number]>([0.55, 0.78])
+  const [view, setView] = useState<NmView>('lit')
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const ctx = ref.current?.getContext('2d')
+    if (!ctx) return
+    const N = nmData()
+    const img = ctx.createImageData(NM_RX, NM_RY)
+    const base = [0.56, 0.33, 0.2]
+    for (let j = 0; j < NM_RY; j++)
+      for (let i = 0; i < NM_RX; i++) {
+        const p = j * NM_RX + i
+        let n = [N[p * 3], N[p * 3 + 1], N[p * 3 + 2]]
+        let rgb: number[]
+        if (view === 'map') rgb = n.map((x) => x * 0.5 + 0.5)
+        else {
+          if (view === 'flat') n = [0, 0, 1]
+          const u = ((i + 0.5) / NM_RX) * 2, v = 1 - (j + 0.5) / NM_RY
+          const L = unit([light[0] * 2 - u, light[1] - v, 0.45])
+          const H = unit([L[0], L[1], L[2] + 1])
+          const diff = Math.max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2])
+          const spec = Math.max(0, n[0] * H[0] + n[1] * H[1] + n[2] * H[2]) ** 40
+          rgb = base.map((c) => c * (0.22 + 0.9 * diff) + 0.28 * spec)
+        }
+        for (let c = 0; c < 3; c++) img.data[p * 4 + c] = Math.min(1, rgb[c]) * 255
+        img.data[p * 4 + 3] = 255
+      }
+    ctx.putImageData(img, 0, 0)
+  }, [light, view])
+  return (
+    <div>
+      <div
+        className="relative touch-none select-none"
+        style={{ aspectRatio: `${NM_W} / ${NM_H}`, cursor: 'crosshair' }}
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setLight([(e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height])
+        }}
+      >
+        <canvas ref={ref} width={NM_RX} height={NM_RY} className="absolute inset-0 h-full w-full" aria-label="Una billetera de cuero: dos triángulos con un normal map" />
+        {view !== 'map' && (
+          <svg viewBox={`0 0 ${NM_W} ${NM_H}`} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
+            <circle cx={Math.round(light[0] * NM_W)} cy={Math.round((1 - light[1]) * NM_H)} r={8} fill="#fef9c3" stroke="#a16207" strokeWidth={1.5} />
+          </svg>
+        )}
+      </div>
+      <div className="px-4 pt-3">
+        <Segmented value={view} onChange={setView} size="sm" options={[{ value: 'lit', label: 'Con normal map' }, { value: 'flat', label: 'Sin normal map' }, { value: 'map', label: 'El mapa (rgb)' }]} />
+      </div>
+      <DemoNote>
+        mové la luz · son 2 triángulos: costura, logo y remaches salen de una normal por texel{view === 'map' ? ' · rgb = n · 0.5 + 0.5: lo plano es celeste' : ''}
+      </DemoNote>
+    </div>
+  )
+}
 
 export default defineLesson<S>({
   id: 'm04.05',
@@ -381,6 +482,26 @@ export default defineLesson<S>({
         { id: 'len', label: 'Es el largo de la tangente', why: 'T se normaliza; w solo guarda el signo.' },
         { id: 'homog', label: 'Es la coordenada homogénea, como en las posiciones', why: 'Una dirección tendría w = 0; acá w vale ±1 y significa otra cosa.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'Relieve en la ficha de un producto',
+      body: <>En un e-commerce 3D (una billetera, un reloj, una zapatilla) las costuras, el grano y el logo grabado no son polígonos: son un <b>normal map</b> horneado de un modelo de millones de triángulos. El modelo que baja el navegador tiene unos pocos miles.</>,
+      Demo: NormalMapProduct,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'Por qué los normal maps son celestes',
+      body: <>Un color va de 0 a 1 y una normal de −1 a 1, así que se guarda como n · 0.5 + 0.5. Lo que no se inclina, (0, 0, 1), queda (0.5, 0.5, 1): celeste. En el shader se deshace y después se lleva al mundo con TBN.</>,
+      code: '// el celeste (0.5, 0.5, 1) vuelve a ser (0, 0, 1)\nvec3 n = texture(uNormalMap, vUv).rgb * 2.0 - 1.0;\nn = normalize(mat3(T, B, N) * n);',
+    },
+    {
+      tag: 'Web',
+      title: 'Si el relieve se ve hundido, invertí el verde',
+      body: <>Hay normal maps con el verde (y, la dirección de B) al revés: la convención de DirectX. Es el mismo problema que el signo w: B apunta para el otro lado. En three.js se arregla con <code>normalScale</code>; <code>computeTangents()</code> agrega T con su w si la malla tiene index, normal y uv.</>,
+      code: 'geometry.computeTangents()\nmaterial.normalMap = texture\nmaterial.normalScale.set(1, -1) // verde al revés',
     },
   ],
   video: { title: 'Normal Mapping', source: 'LearnOpenGL (artículo en inglés)', url: 'https://learnopengl.com/Advanced-Lighting/Normal-Mapping' },

@@ -4,7 +4,7 @@ import { createProgram } from '@pg/gl'
 import { createFramebuffer, drawTriangles, type ClipVertex } from '@pg/gl/soft'
 import { Plot2D, Polygon } from '@/components/viz/plot2d'
 import { FramebufferCanvas } from '@/components/viz/pixels'
-import { Big, PanelSection, Segmented, Slider } from '@/components/viz/controls'
+import { Big, DemoNote, PanelSection, Segmented, Slider } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -432,6 +432,57 @@ function Panel({ state, set }: DemoProps<S>) {
 
 /* ------------------------------------------------------------------ lección */
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+const IC = 40, IR = 15, ICELL = 14
+type IMode = 'meshes' | 'instanced' | 'merged'
+const IMODES: Record<IMode, { calls: number; update: string }> = {
+  meshes: { calls: IC * IR, update: `${IC * IR} uniforms (una matriz por draw call)` },
+  instanced: { calls: 1, update: `${IC * IR} matrices en un buffer (instanceMatrix)` },
+  merged: { calls: 1, update: `reescribir ${(IC * IR * 24).toLocaleString('es-AR')} vértices` },
+}
+
+/** 600 cubos que reaccionan al cursor: la misma imagen con 600 draw calls o con 1. */
+function InstancingDemo() {
+  const [mode, setMode] = useState<IMode>('instanced')
+  const [m, setM] = useState<[number, number]>([300, 104])
+  const info = IMODES[mode]
+  const cpu = info.calls * CALL_MS
+  const cells = []
+  for (let j = 0; j < IR; j++)
+    for (let i = 0; i < IC; i++) {
+      const x = i * ICELL + ICELL / 2, y = j * ICELL + ICELL / 2
+      const d2 = (x - m[0]) ** 2 + (y - m[1]) ** 2
+      const t = d2 < 80 * 80 ? 1 - Math.sqrt(d2) / 80 : 0
+      const sz = 5 + 7 * t
+      cells.push(<rect key={j * IC + i} x={x - sz / 2} y={y - sz / 2} width={sz} height={sz} rx={1.5} fill={t > 0 ? C.b : '#c4c4cc'} fillOpacity={0.45 + 0.55 * t} />)
+    }
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-2 pt-3">
+        <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'meshes', label: '600 Mesh' }, { value: 'instanced', label: 'InstancedMesh' }, { value: 'merged', label: 'Merge' }]} />
+        <span className="font-mono text-[12px] text-zinc-600">
+          draw calls: <b className={info.calls > 1 ? 'text-rose-600' : 'text-emerald-700'}>{info.calls}</b> · CPU ≈ {fmt(cpu, cpu < 1 ? 2 : 1)} ms
+        </span>
+      </div>
+      <svg
+        viewBox={`0 0 ${IC * ICELL} ${IR * ICELL}`}
+        className="block w-full touch-none select-none"
+        role="img"
+        aria-label="Una grilla de cubos que se agrandan cerca del cursor"
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setM([((e.clientX - r.left) / r.width) * IC * ICELL, ((e.clientY - r.top) / r.height) * IR * ICELL])
+        }}
+      >
+        <rect width={IC * ICELL} height={IR * ICELL} fill="#fafaf9" />
+        {cells}
+      </svg>
+      <DemoNote>mové el cursor · la imagen es la misma; cambia cuántas veces la CPU le pide a la GPU que dibuje. Por frame: {info.update}</DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm02.08',
   module: 'm02',
@@ -455,7 +506,7 @@ export default defineLesson<S>({
     { caption: <>Arreglado. El VAO guarda esta configuración: cada frame alcanza con <code>bindVertexArray</code> y dibujar.</>, state: { posStride: 20 }, duration: 5 },
     { caption: <>Ahora 2000 objetos, cada uno con su draw call. Cada llamada le cuesta a la CPU unos microsegundos.</>, state: { view: 'draws', mode: 'individual', objects: 2000, materials: 4, t: 0 }, duration: 4, tween: 0.3 },
     { caption: <>Mirá el reloj: la CPU tarda 24 ms solo en <b>pedir</b> los dibujos y se pasa del presupuesto de 60 fps.</>, state: { t: 40 }, duration: 7, tween: 7 },
-    { caption: <><b>En lotes</b>: los objetos de un mismo material van juntos en un buffer. Son 4 draw calls.</>, state: { mode: 'batched', t: 0 }, duration: 4, tween: 0.3 },
+    { caption: <><b>En lotes</b>: los objetos de un mismo material van juntos en un buffer, cada uno con su posición ya escrita en sus vértices. Son 4 draw calls.</>, state: { mode: 'batched', t: 0 }, duration: 5, tween: 0.3 },
     { caption: <>La GPU dibuja los mismos triángulos, pero la CPU terminó en 0.05 ms. Todo lo demás del frame queda libre.</>, state: { t: 40 }, duration: 5, tween: 3 },
     { caption: <>Cada material distinto (otro shader, otra textura) corta el lote. Más materiales, más draw calls.</>, state: { materials: 64 }, duration: 5.5 },
   ],
@@ -536,6 +587,39 @@ export default defineLesson<S>({
         { id: 'pos', label: 'Que los objetos estén en lugares distintos', why: 'La posición puede ir en los vértices o en un atributo por instancia.' },
         { id: 'count', label: 'Superar los 3 vértices', why: 'Un draw call puede dibujar millones de triángulos.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'Miles de objetos: InstancedMesh',
+      body: (
+        <>
+          Un campo de 2000 cubos que reaccionan al mouse: con un <code>Mesh</code> por cubo son 2000 draw calls y la CPU no llega a 60 fps. Con <code>InstancedMesh</code> es <b>uno</b>: la geometría se manda una vez y cada cubo trae su matriz en un atributo por instancia (<code>instanceMatrix</code>).
+        </>
+      ),
+      code: 'const cubes = new THREE.InstancedMesh(geometry, material, 2000)\ncubes.setMatrixAt(i, matrix) // por cada cubo\ncubes.instanceMatrix.needsUpdate = true',
+      Demo: InstancingDemo,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'Una ciudad estática: merge',
+      body: (
+        <>
+          Edificios que nunca se mueven: se juntan en una sola geometría y salen en un draw call. Lo que se pierde: ya no se pueden mover, ocultar ni descartar de a uno (si un edificio está fuera de cámara, se dibuja igual).
+        </>
+      ),
+      code: "// mergeGeometries: de three/addons/utils/BufferGeometryUtils.js\nconst city = new THREE.Mesh(mergeGeometries(buildings), material)",
+    },
+    {
+      tag: 'Juegos',
+      title: 'Atlas de texturas para no cortar el lote',
+      body: (
+        <>
+          Cada textura distinta corta el lote. Un juego 2D con 300 sprites distintos los empaqueta en un <b>atlas</b>, una sola imagen grande: cada sprite lee su pedacito con sus UV y todos salen en un draw call.
+        </>
+      ),
+      code: '// uRegion = (x, y, ancho, alto) del sprite dentro del atlas\nvec2 uv = uRegion.xy + vUv * uRegion.zw;',
     },
   ],
   video: { title: 'Hello Triangle: VBO, VAO y vertexAttribPointer', source: 'LearnOpenGL (artículo)', url: 'https://learnopengl.com/Getting-started/Hello-Triangle' },

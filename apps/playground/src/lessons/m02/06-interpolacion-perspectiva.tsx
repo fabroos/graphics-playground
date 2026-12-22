@@ -1,9 +1,10 @@
 'use client'
+import { useState } from 'react'
 import { mat4, vec4 } from '@pg/math'
 import { clipPolygon, createFramebuffer, fan, interpolateLinear, interpolatePerspective, rasterize, toNDC, toScreen, type ClipVertex, type Framebuffer } from '@pg/gl/soft'
 import { Dot, Plot2D, Polygon, Segment } from '@/components/viz/plot2d'
 import { FramebufferCanvas } from '@/components/viz/pixels'
-import { Eq, PanelSection, Slider, Toggle, V } from '@/components/viz/controls'
+import { DemoNote, Eq, PanelSection, Slider, Toggle, V } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -140,6 +141,60 @@ function Panel({ state: s, set }: DemoProps<S>) {
   )
 }
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+/**
+ * Una ruta que se aleja: de w = 1 (abajo) a w = far (arriba). En pantalla, la distancia al horizonte y el
+ * ancho van como 1/w. Las franjas están a distancias iguales sobre el piso (v = k/N).
+ */
+function Road({ far, correct, x0 }: { far: number; correct: boolean; x0: number }) {
+  const HZ = 34, O = 196, HW = 118, N = 12
+  const w = (v: number) => 1 + v * (far - 1)
+  const off = (v: number) => (correct ? O / w(v) : O + v * (O / far - O)) // corrección: 1/w; lineal: mezcla en pantalla
+  const half = (v: number) => (correct ? HW / w(v) : HW + v * (HW / far - HW))
+  const y = (v: number) => HZ + off(v)
+  const quad = (a: number, b: number, k: number) => {
+    const ha = half(a) * k, hb = half(b) * k
+    return `${x0 - ha},${y(a)} ${x0 + ha},${y(a)} ${x0 + hb},${y(b)} ${x0 - hb},${y(b)}`
+  }
+  const dashes = []
+  for (let i = 0; i < N; i += 2) dashes.push(<polygon key={i} points={quad(i / N, (i + 1) / N, 0.06)} fill="#fff" />)
+  const bands = []
+  for (let i = 0; i < N; i++) bands.push(<polygon key={i} points={`${x0 - half(i / N) * 1.18},${y(i / N)} ${x0 - half(i / N)},${y(i / N)} ${x0 - half((i + 1) / N)},${y((i + 1) / N)} ${x0 - half((i + 1) / N) * 1.18},${y((i + 1) / N)}`} fill={i % 2 ? '#fff' : C.a} />)
+  const bandsR = []
+  for (let i = 0; i < N; i++) bandsR.push(<polygon key={i} points={`${x0 + half(i / N)},${y(i / N)} ${x0 + half(i / N) * 1.18},${y(i / N)} ${x0 + half((i + 1) / N) * 1.18},${y((i + 1) / N)} ${x0 + half((i + 1) / N)},${y((i + 1) / N)}`} fill={i % 2 ? '#fff' : C.a} />)
+  return (
+    <g>
+      <polygon points={quad(0, 1, 1)} fill="#52525b" />
+      {bands}
+      {bandsR}
+      {dashes}
+    </g>
+  )
+}
+
+/** Dos rutas iguales: una con la v interpolada lineal en pantalla (como la PS1) y otra con corrección. */
+function RoadDemo() {
+  const [far, setFar] = useState(6)
+  return (
+    <div>
+      <svg viewBox="0 0 560 250" className="block w-full" role="img" aria-label="Una ruta con y sin corrección de perspectiva">
+        <rect width={560} height={250} fill="#eef2f7" />
+        <rect y={34} width={560} height={216} fill="#d9e8d4" />
+        <Road far={far} correct={false} x0={140} />
+        <Road far={far} correct x0={420} />
+        <line x1={280} x2={280} y1={0} y2={250} stroke="#fff" strokeWidth={3} />
+        <text x={140} y={20} textAnchor="middle" fontSize={12} fontWeight={600} fill="#3f3f46">lineal en pantalla (PS1)</text>
+        <text x={420} y={20} textAnchor="middle" fontSize={12} fontWeight={600} fill="#3f3f46">con corrección (GPU)</text>
+      </svg>
+      <div className="px-4 pt-2">
+        <Slider label="qué tan lejos llega la ruta (w del fondo / w de adelante)" value={far} min={1} max={10} step={0.1} format={(v) => `${fmt(v, 1)}×`} onChange={setFar} />
+      </div>
+      <DemoNote>mové el slider · las franjas miden lo mismo sobre el piso: con corrección se achican hacia el fondo; lineal, todas iguales en pantalla</DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm02.06',
   module: 'm02',
@@ -219,6 +274,38 @@ export default defineLesson<S>({
         { id: 'small', label: 'Cuando el triángulo es chico en pantalla', why: 'Ayuda a que se note menos, pero sigue siendo distinto si los w difieren.' },
         { id: 'ortho', label: 'Nunca', why: 'De frente, o en una proyección ortográfica (sin perspectiva: lo lejano no se achica), dan exactamente igual.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Juegos',
+      title: 'Pisos y rutas que se alejan',
+      body: (
+        <>
+          Una ruta, un piso de baldosas, una pista: superficies que van de muy cerca a muy lejos, donde los w de los vértices difieren mucho. Sin corrección, las franjas quedan todas del mismo alto en pantalla y la textura se dobla en la diagonal de cada quad.
+        </>
+      ),
+      Demo: RoadDemo,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Fotos en planos que se inclinan con el scroll',
+      body: (
+        <>
+          En una galería WebGL, cada foto es un plano que se inclina según la velocidad del scroll. Las UV llegan al fragment shader como varyings y la GPU las corrige sola: la foto no se dobla. Si en cambio calculás la UV con <code>gl_FragCoord</code> (en pantalla), perdés esa corrección.
+        </>
+      ),
+      code: "lenis.on('scroll', ({ velocity }) => {\n  plane.rotation.x = velocity * 0.01 // se inclina al scrollear\n})",
+    },
+    {
+      tag: 'Juegos',
+      title: 'El temblor de PS1, a propósito',
+      body: (
+        <>
+          Los juegos con estética retro imitan las texturas que "bailan" de la PS1. En WebGL2 no hay forma de apagar la corrección, pero se puede deshacer: se multiplica la UV por w en el vertex shader y se divide en el fragment.
+        </>
+      ),
+      code: '// vertex: la GPU va a dividir por w al interpolar\nvUvW = vec3(uv * gl_Position.w, gl_Position.w);\n// fragment: al dividir queda la mezcla lineal en pantalla\nvec2 uvAfin = vUvW.xy / vUvW.z;',
     },
   ],
   video: { title: 'Texture mapping: perspective correctness', source: 'Wikipedia (con la comparación clásica)', url: 'https://en.wikipedia.org/wiki/Texture_mapping#Perspective_correctness' },

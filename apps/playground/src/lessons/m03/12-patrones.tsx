@@ -1,9 +1,10 @@
 'use client'
 import { Plot2D, Polygon, Segment, Text } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
 import { ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
 import { fract, length, mix3, mod, smoothstep } from '@/lib/glsl'
+import { useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 
 type Motif = 'diag' | 'arcs' | 'tri'
@@ -149,6 +150,52 @@ function Panel({ state: s, set }: DemoProps<S>) {
   )
 }
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+const TT = 40, TCOLS = 14, TROWS = 6
+
+/** Una identidad con baldosas de Truchet: una regla por id, y tocar una baldosa la espeja a mano. */
+function TruchetBrand() {
+  const [rule, setRule] = useState<Rule>('checker')
+  const [manual, setManual] = useState<Set<string>>(() => new Set(['3,2', '4,2', '9,3', '10,1']))
+  const r = TT / 2
+  return (
+    <div>
+      <svg viewBox={`0 0 ${TCOLS * TT} ${TROWS * TT}`} className="block w-full select-none" role="img" aria-label="Patrón de baldosas de Truchet">
+        <rect width={TCOLS * TT} height={TROWS * TT} fill="#f7f2e6" />
+        {Array.from({ length: TCOLS * TROWS }, (_, i) => {
+          const ix = i % TCOLS, iy = Math.floor(i / TCOLS)
+          // id con y hacia arriba, como en el shader
+          const id = TROWS - 1 - iy
+          const key = `${ix},${iy}`
+          const flip = (RULE[rule].ts(ix, id) > 0.5) !== manual.has(key)
+          return (
+            <g
+              key={key}
+              transform={flip ? `translate(${(ix + 1) * TT} ${iy * TT}) scale(-1 1)` : `translate(${ix * TT} ${iy * TT})`}
+              className="cursor-pointer"
+              onClick={() =>
+                setManual((m) => {
+                  const n = new Set(m)
+                  if (!n.delete(key)) n.add(key)
+                  return n
+                })
+              }
+            >
+              <rect width={TT} height={TT} fill={manual.has(key) ? '#fde9d4' : 'transparent'} />
+              <path d={`M ${r} ${TT} A ${r} ${r} 0 0 0 0 ${r} M ${r} 0 A ${r} ${r} 0 0 0 ${TT} ${r}`} fill="none" stroke="#134e4a" strokeWidth={7} />
+            </g>
+          )
+        })}
+      </svg>
+      <div className="flex flex-wrap items-center gap-2 px-4 pt-2">
+        <Segmented value={rule} onChange={(v) => { setRule(v); setManual(new Set()) }} size="sm" options={(Object.keys(RULE) as Rule[]).map((k) => ({ value: k, label: RULE[k].label }))} />
+      </div>
+      <DemoNote>elegí una regla y tocá baldosas para espejarlas a mano (quedan marcadas) · flip = {RULE[rule].glsl}</DemoNote>
+    </div>
+  )
+}
+
 const diffTo = (t: Partial<S>) => (s: S) => stateDiff(shader, s, { ...initial, ...t })
 const pixelChallenge = (id: string, goal: React.ReactNode, setup: Partial<S>, t: Partial<S>, hints: string[], solution: Partial<S>) => ({
   id,
@@ -225,6 +272,38 @@ export default defineLesson<S>({
         { id: 'col', label: 'Las columnas impares', why: 'Eso es mod(id.x, 2.0).' },
         { id: 'diag', label: 'Solo las de la diagonal', why: 'Las de la diagonal tienen id.x = id.y y suma par: dan 0.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Creative dev',
+      title: 'Una identidad con una sola baldosa',
+      body: (
+        <>
+          Muchas identidades visuales generativas son <b>una baldosa y una regla</b>: Truchet para fondos, packaging o el header de un sitio. Cambiar la regla (o tocar baldosas sueltas) da piezas distintas con el mismo sistema, y en un shader se dibuja a cualquier tamaño.
+        </>
+      ),
+      Demo: TruchetBrand,
+    },
+    {
+      tag: 'Web',
+      title: 'Rayas que se mueven: "cargando"',
+      body: (
+        <>
+          La barra de progreso con rayas diagonales que avanzan es <code>fract</code> de una coordenada inclinada, cortada en dos con <code>step</code>. Sumar el tiempo corre las rayas sin mover nada más.
+        </>
+      ),
+      code: 'float stripes = step(0.5, fract((p.x + p.y) * 8.0 - uTime));\nvec3 col = mix(uColorA, uColorB, stripes);',
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'La grilla del piso en un editor',
+      body: (
+        <>
+          El piso cuadriculado de un editor 3D (o de un configurador de productos) no es una textura: es <code>fract(p)</code> en cada píxel. Cerca de 0 o de 1 estás sobre una línea. Las versiones pulidas usan <code>fwidth</code> para que la línea mida lo mismo en píxeles de cerca y de lejos.
+        </>
+      ),
+      code: 'vec2 f = abs(fract(p) - 0.5);           // 0.5 sobre las líneas\nfloat line = step(0.48, max(f.x, f.y));',
     },
   ],
   video: { title: 'Patterns', source: 'The Book of Shaders, cap. 9 (en inglés)', url: 'https://thebookofshaders.com/09/' },

@@ -1,9 +1,10 @@
 'use client'
 import { Arrow3, Dot3, Label3, Line3, Poly3, Scene3D, type P3 } from '@/components/viz/scene3d'
-import { Arrow, Dot, Handle, Plot2D, Polyline, Text, TargetRing } from '@/components/viz/plot2d'
-import { PanelSection, Slider } from '@/components/viz/controls'
+import { Arrow, Dot, Handle, Plot2D, Polygon, Polyline, Segment, Text, TargetRing } from '@/components/viz/plot2d'
+import { DemoNote, PanelSection, Slider } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { Mat4View, VecRow } from '@/components/viz/matrix'
+import { useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 
 type S = { hx: number; hy: number; hw: number; tx: number; ty: number; py: number; oyaw: number; opitch: number }
@@ -167,6 +168,36 @@ const sameErr = (s: S) => {
   return p ? Math.abs(s.hw - 2) + Math.hypot(p[0] - 1, p[1] - 0.5) : 3
 }
 
+/* ---------------- ¿Dónde se usa? ---------------- */
+
+const VEL: [number, number] = [1.1, 0.5]
+/** Nave en t: su posición es M · (0, 0, 1) y su velocidad, M · (vx, vy, 0). El bug: M · (vx, vy, 1). */
+function ShipVelocity() {
+  const [t, setT] = useState<[number, number]>([0.8, -1.1])
+  const good: [number, number] = [t[0] + VEL[0], t[1] + VEL[1]]
+  const asPoint = [VEL[0] + t[0], VEL[1] + t[1]]
+  const bad: [number, number] = [t[0] + asPoint[0], t[1] + asPoint[1]]
+  const ang = Math.atan2(VEL[1], VEL[0])
+  const ship = [[0.32, 0], [-0.2, 0.17], [-0.2, -0.17]].map(([x, y]) => [t[0] + x * Math.cos(ang) - y * Math.sin(ang), t[1] + x * Math.sin(ang) + y * Math.cos(ang)])
+  return (
+    <div>
+      <Plot2D view={{ x: [-3.6, 3.6], y: [-2.2, 1.4] }} width={560} height={280} grid={0.5} ticks={false} ariaLabel="Posición con w = 1 y velocidad con w = 0">
+        <Segment a={[0, 0]} b={t} color={C.muted} width={1.25} dashed />
+        <Text at={[t[0] / 2, t[1] / 2]} dx={-6} dy={-8} size={11} anchor="end" color="#71717a" mono={false}>
+          traslación ({fmt(t[0], 1)}, {fmt(t[1], 1)})
+        </Text>
+        <Arrow from={t} to={bad} color={C.a} width={2.25} dashed label="w = 1" labelOffset={[8, -6]} />
+        <Arrow from={t} to={good} color={C.r} width={3} label="w = 0" labelOffset={[8, -8]} />
+        <Polygon points={ship} fill={C.ink} stroke={C.ink} width={1} />
+        <Handle at={t} color={C.b} snap={0.05} onChange={setT} />
+      </Plot2D>
+      <DemoNote>
+        arrastrá la nave · M·(1.1, 0.5, 0) = (1.1, 0.5) siempre · M·(1.1, 0.5, 1) = ({fmt(asPoint[0], 2)}, {fmt(asPoint[1], 2)}): depende de dónde esté
+      </DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm04.02',
   module: 'm04',
@@ -273,6 +304,26 @@ export default defineLesson<S>({
         { id: 'scale', label: 'Una escala menor que 1', why: 'Escalar achica todo por igual; la perspectiva achica según la distancia.' },
         { id: 'trans', label: 'Una traslación grande', why: 'Trasladar mueve todo lo mismo; no hace converger las líneas.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Juegos',
+      title: 'Posición con w = 1, velocidad con w = 0',
+      body: <>La misma matriz del objeto mueve su posición y gira su velocidad, sus normales y la dirección en la que dispara. Si a una dirección le das w = 1, la traslación se le suma: la flecha cambia según dónde esté la nave.</>,
+      Demo: ShipVelocity,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'applyMatrix4 o transformDirection',
+      body: <>three.js tiene las dos versiones. <code>applyMatrix4</code> trata al vector como punto (w = 1, y divide por w); <code>transformDirection</code>, como dirección (w = 0) y además normaliza. Una luz direccional es eso mismo: un vector con w = 0, sin posición.</>,
+      code: 'p.applyMatrix4(mesh.matrixWorld)        // punto: se traslada\nd.transformDirection(mesh.matrixWorld)  // dirección: solo gira',
+    },
+    {
+      tag: 'Web',
+      title: 'El perspective() de CSS es una fila de w',
+      body: <>Los transforms 3D de CSS son matrices 4×4 homogéneas. <code>perspective(800px)</code> pone −1/800 en la fila de w: w = 1 − z/800. Un elemento a z = −400px queda con w = 1.5 y se ve al 67 % de su tamaño.</>,
+      code: "el.style.transform = 'perspective(800px) translateZ(-400px)'\ngetComputedStyle(el).transform // 'matrix3d(…)'",
     },
   ],
   video: { title: 'Homogeneous Coordinates', source: 'Song Ho Ahn (artículo en inglés)', url: 'https://www.songho.ca/math/homogeneous/homogeneous.html' },

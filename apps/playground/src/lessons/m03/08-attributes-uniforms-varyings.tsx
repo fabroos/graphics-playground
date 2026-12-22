@@ -1,10 +1,12 @@
 'use client'
 import { Handle, Plot2D, Polygon, Segment, Text } from '@/components/viz/plot2d'
-import { PanelSection, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Slider, Toggle } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
-import { ShaderCode, targetState } from '@/components/viz/shader'
+import { LiveShader, ShaderCode, targetState } from '@/components/viz/shader'
+import { useState } from 'react'
 import { MeshStage, meshStateDiff, type Mesh, type MeshDef } from '@/components/viz/mesh'
 import { defineLesson, type DemoProps } from '../types'
+import { useTime } from '@/components/viz/frames'
 
 type S = { offset: number[]; scale: number; bright: number; flat: boolean; probe: number[]; focus: string }
 const initial: S = { offset: [0, 0], scale: 1, bright: 1, flat: false, probe: [0.03, -0.12], focus: '' }
@@ -107,10 +109,10 @@ function Panel({ state: s, set }: DemoProps<S>) {
             <b>attribute</b>: uno por vértice (A, B y C tienen su aPos y su aColor).
           </p>
           <p>
-            <b>uniform</b>: el mismo para todos los vértices y píxeles del dibujo.
+            <b>uniform</b>: el mismo para todos los vértices y píxeles del dibujo. Lo setea JavaScript (acá, los sliders) y cambiarlo no toca los vértices.
           </p>
           <p>
-            <b>varying</b>: lo escribe el vertex shader y le llega al fragment shader {s.flat ? 'sin interpolar (flat: el del último vértice).' : 'interpolado.'}
+            <b>varying</b>: lo escribe el vertex shader (no JavaScript) y le llega al fragment shader {s.flat ? 'sin interpolar (flat: el del último vértice).' : 'interpolado.'}
           </p>
         </div>
         {inside(w) ? (
@@ -140,6 +142,82 @@ const halfErr = (s: S) => {
 }
 const MID_AB = [(POS[0][0] + POS[1][0]) / 2, (POS[0][1] + POS[1][1]) / 2]
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+
+const RIPPLE = `
+uniform float uTime;
+uniform vec2 uMouse;
+
+void main() {
+  float aspect = uResolution.x / uResolution.y;
+  float d = length((vUv - uMouse) * vec2(aspect, 1.0));
+  float w = (sin(d * 40.0 - uTime * 6.0) * 0.5 + 0.5) * exp(-3.0 * d);
+  vec3 col = mix(vec3(0.04, 0.07, 0.14), vec3(0.35, 0.85, 0.95), w);
+  outColor = vec4(col, 1.0);
+}`
+
+/** JavaScript manda dos uniforms por frame: el tiempo y el mouse. El shader hace el resto. */
+function Ripples() {
+  const t = useTime()
+  const [m, setM] = useState<[number, number]>([0.35, 0.55])
+  return (
+    <div>
+      <div
+        role="img"
+        aria-label="Ondas que salen del cursor, animadas con un uniform de tiempo"
+        className="relative touch-none select-none"
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setM([(e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height])
+        }}
+      >
+        <LiveShader body={RIPPLE} uniforms={{ uTime: t, uMouse: m }} width={560} height={240} />
+        <div className="pointer-events-none absolute right-3 top-3 rounded-lg bg-black/50 px-2.5 py-1.5 font-mono text-[11.5px] leading-5 tabular-nums text-white">
+          <div>uTime.value = {fmt(t, 2)}</div>
+          <div>uMouse.value = ({fmt(m[0], 2)}, {fmt(m[1], 2)})</div>
+        </div>
+      </div>
+      <DemoNote>mové el cursor · 2 uniforms por frame, iguales para los 134 400 píxeles</DemoNote>
+    </div>
+  )
+}
+
+const PALETTE = [[1, 0.42, 0.6], [1, 0.72, 0.3], [0.3, 0.5, 1], [0.6, 0.3, 0.92], [0.25, 0.85, 0.7], [0.08, 0.08, 0.15]]
+const QW = 540, QH = 200, CELLS = [54, 32]
+
+/** Un plano de 4 vértices con un color cada uno: el degradé del medio lo interpola la GPU. */
+function VertexColors() {
+  const [pick, setPick] = useState([0, 1, 3, 2]) // arriba izq, arriba der, abajo izq, abajo der
+  const c = pick.map((k) => PALETTE[k])
+  const css = (v: number[]) => `rgb(${v.map((x) => Math.round(x * 255)).join(',')})`
+  const cw = QW / CELLS[0], ch = QH / CELLS[1]
+  const cells = []
+  for (let j = 0; j < CELLS[1]; j++)
+    for (let i = 0; i < CELLS[0]; i++) {
+      const u = (i + 0.5) / CELLS[0], v = (j + 0.5) / CELLS[1]
+      // dos triángulos (como PlaneGeometry): 0-2-1 arriba a la izquierda de la diagonal, 2-3-1 abajo a la derecha
+      const w = u + v <= 1 ? [1 - u - v, u, v, 0] : [0, 1 - v, 1 - u, u + v - 1]
+      cells.push(<rect key={`${i}.${j}`} x={i * cw} y={j * ch} width={cw + 0.6} height={ch + 0.6} fill={css([0, 1, 2].map((k) => w[0] * c[0][k] + w[1] * c[1][k] + w[2] * c[2][k] + w[3] * c[3][k]))} />)
+    }
+  const corners: [number, number][] = [[0, 0], [QW, 0], [0, QH], [QW, QH]]
+  return (
+    <div>
+      <svg viewBox={`-20 -20 ${QW + 40} ${QH + 40}`} className="block w-full select-none" role="img" aria-label="Un plano con un color por vértice">
+        {cells}
+        <line x1={QW} y1={0} x2={0} y2={QH} stroke="#fff" strokeOpacity={0.35} strokeDasharray="5 5" />
+        {corners.map(([x, y], k) => (
+          <g key={k} className="cursor-pointer" onClick={() => setPick(pick.map((p, i) => (i === k ? (p + 1) % PALETTE.length : p)))}>
+            <circle cx={x} cy={y} r={12} fill={css(c[k])} stroke="#fff" strokeWidth={3} />
+            <circle cx={x} cy={y} r={15} fill="none" stroke="#18181b" strokeWidth={1} opacity={0.4} />
+          </g>
+        ))}
+      </svg>
+      <DemoNote>tocá un vértice para cambiarle el color · el atributo tiene 4 colores; todo el medio es interpolación (punteada: el borde entre los dos triángulos)</DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm03.08',
   module: 'm03',
@@ -156,7 +234,7 @@ export default defineLesson<S>({
   Panel,
   steps: [
     { caption: <>Cada vértice trae sus <b>atributos</b>: <code>aPos</code> y <code>aColor</code>. Son distintos para A, B y C.</>, state: { ...initial, focus: 'attr' }, duration: 5 },
-    { caption: <>Un <b>uniform</b> es igual para todos: <code>uOffset</code> mueve los tres vértices juntos.</>, state: { offset: [0.3, 0.1], focus: 'uniform' }, duration: 5 },
+    { caption: <>Un <b>uniform</b> es igual para todos y lo pone JavaScript antes de dibujar (acá, los sliders del panel): <code>uOffset</code> mueve los tres vértices juntos, sin tocar el buffer.</>, state: { offset: [0.3, 0.1], focus: 'uniform' }, duration: 6 },
     { caption: <><code>uScale</code> también: el triángulo entero se achica.</>, state: { scale: 0.65 }, duration: 4.5 },
     { caption: <><code>vColor</code> es un <b>varying</b>: se escribe en cada vértice y la GPU lo mezcla para cada píxel. Cerca de A, pesa casi todo A.</>, state: { offset: [0, 0], scale: 1, probe: [-0.6, -0.48], focus: 'varying' }, duration: 6 },
     { caption: <>En la mitad del lado AB: mitad A, mitad B, y C pesa 0. Los pesos son las coordenadas baricéntricas.</>, state: { probe: MID_AB }, duration: 5.5 },
@@ -234,6 +312,28 @@ export default defineLesson<S>({
         { id: 'z', label: 'Que el triángulo quede plano en z', why: 'No tiene que ver con la posición: solo con la interpolación.' },
         { id: 'fast', label: 'Que el shader corra una sola vez', why: 'El fragment shader sigue corriendo por cada píxel.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Creative dev',
+      title: 'Pasarle el tiempo y el mouse al shader',
+      body: <>Casi todo shader animado de un sitio recibe lo mismo: <code>uTime</code> y <code>uMouse</code>. JavaScript los actualiza una vez por frame y el mismo valor les llega a todos los píxeles; las ondas las calcula cada píxel por su cuenta.</>,
+      code: 'const uniforms = { uTime: { value: 0 }, uMouse: { value: new THREE.Vector2() } }\nnew THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader })\nrenderer.setAnimationLoop((ms) => (uniforms.uTime.value = ms / 1000))',
+      Demo: Ripples,
+    },
+    {
+      tag: 'Web',
+      title: 'Un degradé con colores por vértice',
+      body: <>Un fondo de degradé puede ser un plano de 4 vértices con un <b>atributo</b> de color cada uno: la GPU interpola el resto gratis, sin textura. Con más vértices (y moviéndolos) salen los "mesh gradients" animados de muchos heros.</>,
+      code: "geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))\nconst mat = new THREE.MeshBasicMaterial({ vertexColors: true })",
+      Demo: VertexColors,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'El vUv de todo el módulo es un varying',
+      body: <>Cada vértice trae su <code>uv</code> como atributo; el vertex shader la copia a <code>vUv</code> y la GPU la interpola. Por eso el fragment shader puede leer la textura en el lugar justo de cada píxel: es exactamente el mecanismo de esta lección.</>,
+      code: 'out vec2 vUv;   // vertex shader\nvUv = uv;\nin vec2 vUv;    // fragment shader\noutColor = texture(uMap, vUv);',
     },
   ],
   video: { title: 'Attributes, uniforms, varyings y texturas', source: 'WebGL2 Fundamentals (artículo)', url: 'https://webgl2fundamentals.org/webgl/lessons/webgl-shaders-and-glsl.html' },

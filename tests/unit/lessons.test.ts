@@ -29,6 +29,19 @@ for (const lesson of LESSONS) {
       if (lesson.video.youtubeId) expect(lesson.video.youtubeId).toMatch(/^[\w-]{11}$/)
     })
 
+    it('"¿Dónde se usa?": 2–3 casos reales, al menos uno con demo interactiva', () => {
+      const uses = lesson.uses ?? []
+      expect(uses.length).toBeGreaterThanOrEqual(2)
+      expect(uses.length).toBeLessThanOrEqual(3)
+      expect(uses.filter((u) => u.Demo).length).toBeGreaterThanOrEqual(1)
+      for (const u of uses) {
+        expect(u.title.trim().length, u.title).toBeGreaterThan(0)
+        expect(u.body).toBeTruthy()
+        if (u.code) expect(u.code.split('\n').length, u.title).toBeLessThanOrEqual(4)
+      }
+      expect(new Set(uses.map((u) => u.title)).size).toBe(uses.length)
+    })
+
     it('preguntas: 2–4, con 3–4 opciones, exactamente una correcta y un "por qué" en cada opción', () => {
       expect(lesson.questions.length).toBeGreaterThanOrEqual(2)
       expect(lesson.questions.length).toBeLessThanOrEqual(4)

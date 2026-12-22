@@ -1,12 +1,14 @@
 'use client'
 import { Dot, Plot2D, Polyline } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { useState } from 'react'
 import { fmt } from '@/components/viz/colors'
 import { ShaderCode } from '@/components/viz/shader'
 import { coveredPixels, gridMesh, MeshStage, meshStateDiff, twinVertices, type MeshDef } from '@/components/viz/mesh'
 import { targetState } from '@/components/viz/shader'
 import { mix3 } from '@/lib/glsl'
 import { defineLesson, type DemoProps } from '../types'
+import { useTime } from '@/components/viz/frames'
 
 type Mode = 'vertex' | 'fragment'
 type S = { mode: Mode; segs: number; amp: number; freq: number; wire: boolean; focus: string }
@@ -132,6 +134,57 @@ const pixelChallenge = (id: string, goal: React.ReactNode, setup: Partial<S>, t:
   solution,
 })
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+
+const FLAG_BANDS = ['#74acdf', '#ffffff', '#74acdf']
+
+/** Una bandera: el vertex shader mueve cada columna de vértices; entre vértices, el borde es recto. */
+function Flag() {
+  const t = useTime()
+  const [segs, setSegs] = useState(5)
+  const [wire, setWire] = useState(true)
+  const X0 = 96, FW = 380, Y0 = 50, FH = 132, AMP = 22
+  const col = Array.from({ length: segs + 1 }, (_, i) => {
+    const u = i / segs
+    return { x: X0 + u * FW, dy: AMP * Math.sin(u * 2 * Math.PI * 1.2 - t * 3) * u }
+  })
+  const at = (i: number, v: number): [number, number] => [col[i].x, Y0 + v * FH + col[i].dy]
+  const band = (k: number) => {
+    const top = col.map((_, i) => at(i, k / 3)), bottom = col.map((_, i) => at(i, (k + 1) / 3)).reverse()
+    return [...top, ...bottom].map((p) => p.join(',')).join(' ')
+  }
+  return (
+    <div>
+      <svg viewBox="0 0 560 230" className="block w-full select-none" role="img" aria-label="Una bandera que flamea, deformada en el vertex shader">
+        <rect width={560} height={230} fill="#eef4fb" />
+        <rect x={X0 - 8} y={30} width={6} height={195} rx={3} fill="#52525b" />
+        {[0, 1, 2].map((k) => (
+          <polygon key={k} points={band(k)} fill={FLAG_BANDS[k]} stroke={FLAG_BANDS[k]} strokeWidth={0.5} />
+        ))}
+        {wire && (
+          <g>
+            {col.map((_, i) => (
+              <line key={`c${i}`} x1={at(i, 0)[0]} y1={at(i, 0)[1]} x2={at(i, 1)[0]} y2={at(i, 1)[1]} stroke="#18181b" strokeWidth={0.8} opacity={0.5} />
+            ))}
+            {[0, 1].map((v) => (
+              <polyline key={`r${v}`} points={col.map((_, i) => at(i, v).join(',')).join(' ')} fill="none" stroke="#18181b" strokeWidth={0.8} opacity={0.5} />
+            ))}
+            {col.flatMap((_, i) => [0, 1].map((v) => <circle key={`${i}.${v}`} cx={at(i, v)[0]} cy={at(i, v)[1]} r={3} fill="#18181b" />))}
+          </g>
+        )}
+      </svg>
+      <div className="grid items-center gap-3 px-4 pt-3 sm:grid-cols-2">
+        <Slider label="Segmentos a lo ancho" value={segs} min={1} max={40} step={1} format={(v) => fmt(v, 0)} onChange={setSegs} />
+        <Toggle label="Ver la malla" value={wire} onChange={setWire} />
+      </div>
+      <DemoNote>
+        {(segs + 1) * 2} vértices → el vertex shader corre {(segs + 1) * 2} veces por frame · {segs < 10 ? 'con pocos segmentos la onda sale quebrada' : 'con muchos, la curva sale suave'}
+      </DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm03.07',
   module: 'm03',
@@ -151,7 +204,7 @@ export default defineLesson<S>({
     { caption: <>El fragment shader corre <b>una vez por píxel cubierto</b>: decenas de miles de veces. Las rayas salen de acá, por eso son nítidas.</>, state: { focus: 'frag' }, duration: 5.5 },
     { caption: <>Si el color se calcula en el vertex shader, solo hay color en los 15 vértices y en el medio se interpola. Las rayas desaparecen.</>, state: { mode: 'vertex', focus: 'color' }, duration: 6 },
     { caption: <>Con muchos más vértices vuelve a parecerse, pero el vertex shader corre cientos de veces y sigue siendo una aproximación.</>, state: { segs: 32, wire: false }, duration: 5.5 },
-    { caption: <>La <b>forma</b> sí se decide en el vertex shader: mover vértices dobla la malla. Con pocos vértices, la onda sale quebrada.</>, state: { mode: 'fragment', segs: 4, amp: 0.25, wire: true, focus: 'wave' }, duration: 6 },
+    { caption: <>La <b>forma</b> sí se decide en el vertex shader: mover vértices (lo que se escribe en <code>gl_Position</code>) dobla la malla. El fragment shader no puede: recibe un píxel ya ubicado. Con pocos vértices, la onda sale quebrada.</>, state: { mode: 'fragment', segs: 4, amp: 0.25, wire: true, focus: 'wave' }, duration: 7.5 },
     { caption: <>Una curva necesita vértices. La regla: la geometría vive en los vértices; el detalle de color, en los píxeles.</>, state: { segs: 32 }, duration: 5.5 },
   ],
   comparisons: [
@@ -192,6 +245,27 @@ export default defineLesson<S>({
         { id: 'f', label: 'El fragment shader', why: 'El fragment shader recibe un píxel que ya está decidido: solo elige su color (o lo descarta).' },
         { id: 'both', label: 'Cualquiera de los dos', why: 'El fragment shader no puede mover el píxel que le tocó.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Creative dev',
+      title: 'Una bandera que flamea',
+      body: <>La tela es un plano subdividido. En el vertex shader cada vértice se corre con una onda que avanza con el tiempo, más fuerte lejos del mástil. Los colores los pone el fragment shader. Con pocos segmentos la onda sale quebrada: la forma solo existe en los vértices.</>,
+      code: 'const geo = new THREE.PlaneGeometry(3, 2, 32, 1) // 33 × 2 vértices\n// vertex shader:\npos.z += sin(pos.x * 4.0 - uTime * 3.0) * 0.15 * uv.x;',
+      Demo: Flag,
+    },
+    {
+      tag: 'Web',
+      title: 'Imágenes que se doblan al scrollear',
+      body: <>En muchos sitios con WebGL las fotos de una galería se curvan cuando scrolleás rápido y se enderezan al frenar. Lenis da la velocidad del scroll y el vertex shader dobla el plano con ella. El fragment shader solo lee la foto: el doblez es pura geometría.</>,
+      code: "lenis.on('scroll', ({ velocity }) => {\n  uniforms.uVelocity.value = velocity\n})\npos.y += sin(uv.x * 3.1416) * uVelocity * 0.01; // vertex shader",
+    },
+    {
+      tag: 'Juegos',
+      title: 'Pasto con viento',
+      body: <>Miles de hojas de pasto se mueven sin que la CPU toque un vértice: el vertex shader inclina cada hoja con un seno del tiempo, multiplicado por la altura (<code>uv.y</code>) para que la base quede quieta y se mueva la punta.</>,
+      code: 'pos.x += sin(uTime * 2.0 + worldPos.z) * 0.2 * uv.y;',
     },
   ],
   video: { title: 'Shaders: vertex y fragment, cómo funciona', source: 'WebGL2 Fundamentals (artículo)', url: 'https://webgl2fundamentals.org/webgl/lessons/webgl-how-it-works.html' },

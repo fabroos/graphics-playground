@@ -2,10 +2,11 @@
 import { mat4 } from '@pg/math'
 import { MeshStage, meshStateDiff, type Mesh, type MeshDef } from '@/components/viz/mesh'
 import { Plot2D, Polygon, Segment, Dot, Text } from '@/components/viz/plot2d'
-import { Eq, PanelSection, Segmented, Slider } from '@/components/viz/controls'
+import { DemoNote, Eq, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { ShaderCode, targetState } from '@/components/viz/shader'
 import { creasedNormals, cubeSoup, cylinderSoup, faceCross, mulPoint, sphereSoup, uniquePositions, uniqueVertices, type Soup } from '@/lib/meshes'
+import { useEffect, useRef, useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 
 type Shape = 'sphere' | 'cylinder' | 'cube'
@@ -184,6 +185,7 @@ function Panel({ state: s, set }: DemoProps<S>) {
     <div className="space-y-4">
       <PanelSection title="Normales">
         <Eq className="text-[12px]">de cara: normalize(cross(b − a, c − a))</Eq>
+        <p className="text-[12px] leading-snug text-zinc-500">El orden de a, b, c (el winding) decide el sentido: con los vértices al revés, cross(c − a, b − a), la normal apunta para adentro.</p>
         <Eq className="text-[12px]">de vértice: normalize(Σ caras vecinas)</Eq>
         <Slider label="Ángulo de corte" value={s.crease} min={0} max={180} step={1} format={(v) => (v < 0.5 ? '0° · flat' : v > 179.5 ? '180° · todo suave' : `${fmt(v, 0)}°`)} onChange={(crease) => set({ crease, focus: 'n' })} hint="Se promedian las caras que no se doblan más que este ángulo." />
         <Segmented value={s.show} onChange={(show) => set({ show })} size="sm" options={[{ value: 'none', label: 'Sin flechas' }, { value: 'face', label: 'De cara' }, { value: 'vertex', label: 'De vértice' }]} />
@@ -226,6 +228,77 @@ export const FACE_SOL = (() => {
   return { rotY: Math.round(best.rotY * 100) / 100, rotX: Math.round(best.rotX * 100) / 100 }
 })()
 
+/* ---------------- ¿Dónde se usa? ---------------- */
+
+const HS_W = 560, HS_H = 280
+/** Resolución del cálculo: la mitad, y el navegador la estira suave. */
+const HS_RX = 280, HS_RY = 140
+/** Un terreno: dos cerros y ondulaciones. x ∈ [−2.8, 2.8], y ∈ [−1.4, 1.4]. */
+const terrain = (x: number, y: number) =>
+  0.9 * Math.exp(-((x + 1.2) ** 2 + (y - 0.2) ** 2) / 0.5) + 0.65 * Math.exp(-((x - 1.2) ** 2 + (y + 0.35) ** 2) / 0.3) + 0.08 * Math.sin(3 * x + 1) * Math.cos(4 * y)
+/** Normal por diferencias finitas, (−∂h/∂x, −∂h/∂y, 1) normalizada, y el color por altura. Se calcula una vez. */
+let hsCache: { n: Float32Array; base: Float32Array } | null = null
+function hsData() {
+  if (hsCache) return hsCache
+  const n = new Float32Array(HS_RX * HS_RY * 3), base = new Float32Array(HS_RX * HS_RY * 3)
+  const e = 0.01, k = 1.6
+  for (let j = 0; j < HS_RY; j++)
+    for (let i = 0; i < HS_RX; i++) {
+      const x = -2.8 + ((i + 0.5) / HS_RX) * 5.6, y = 1.4 - ((j + 0.5) / HS_RY) * 2.8
+      const dx = (terrain(x + e, y) - terrain(x - e, y)) / (2 * e), dy = (terrain(x, y + e) - terrain(x, y - e)) / (2 * e)
+      const v = unit([-dx * k, -dy * k, 1])
+      const h = Math.min(1, Math.max(0, terrain(x, y) / 0.9))
+      const b = h < 0.5 ? [0.55 + 0.3 * h, 0.72 - 0.1 * h, 0.45] : [0.7 + 0.25 * (h - 0.5), 0.62 + 0.3 * (h - 0.5), 0.5 + 0.45 * (h - 0.5)]
+      const o = (j * HS_RX + i) * 3
+      n.set(v, o)
+      base.set(b, o)
+    }
+  return (hsCache = { n, base })
+}
+
+function Hillshade() {
+  const [sun, setSun] = useState<[number, number]>([90, 50])
+  const [relief, setRelief] = useState(true)
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const ctx = ref.current?.getContext('2d')
+    if (!ctx) return
+    const { n, base } = hsData()
+    const az = Math.atan2(-(sun[1] - HS_H / 2), sun[0] - HS_W / 2), el = (35 * Math.PI) / 180
+    const L = [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)]
+    const img = ctx.createImageData(HS_RX, HS_RY)
+    for (let p = 0; p < HS_RX * HS_RY; p++) {
+      const d = relief ? Math.max(0, n[p * 3] * L[0] + n[p * 3 + 1] * L[1] + n[p * 3 + 2] * L[2]) : Math.sin(el)
+      const l = 0.32 + 0.85 * d
+      for (let c = 0; c < 3; c++) img.data[p * 4 + c] = Math.min(1, base[p * 3 + c] * l) * 255
+      img.data[p * 4 + 3] = 255
+    }
+    ctx.putImageData(img, 0, 0)
+  }, [sun, relief])
+  return (
+    <div>
+      <div
+        className="relative touch-none select-none"
+        style={{ aspectRatio: `${HS_W} / ${HS_H}`, cursor: 'crosshair' }}
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setSun([((e.clientX - r.left) / r.width) * HS_W, ((e.clientY - r.top) / r.height) * HS_H])
+        }}
+      >
+        <canvas ref={ref} width={HS_RX} height={HS_RY} className="absolute inset-0 h-full w-full" aria-label="Relieve de un terreno iluminado según sus normales" />
+        <svg viewBox={`0 0 ${HS_W} ${HS_H}`} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
+          <line x1={Math.round(sun[0])} y1={Math.round(sun[1])} x2={HS_W / 2} y2={HS_H / 2} stroke="#713f12" strokeWidth={1} strokeDasharray="3 4" opacity={0.5} />
+          <circle cx={Math.round(sun[0])} cy={Math.round(sun[1])} r={9} fill="#facc15" stroke="#a16207" strokeWidth={1.5} />
+        </svg>
+      </div>
+      <div className="px-4 pt-2">
+        <Toggle label="Iluminar con las normales" value={relief} onChange={setRelief} />
+      </div>
+      <DemoNote>mové el sol · en cada punto, luz = max(dot(normal, sol), 0) · {relief ? 'la altura no cambia, cambia la luz' : 'sin normales, el mapa queda plano'}</DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm04.04',
   module: 'm04',
@@ -241,7 +314,7 @@ export default defineLesson<S>({
   Demo,
   Panel,
   steps: [
-    { caption: <>Una esfera de 12 segmentos con normales de <b>cara</b>: cada triángulo tiene una sola normal (las flechas), así que recibe una sola luz. Se ven las facetas.</>, state: { ...initial }, duration: 5.5 },
+    { caption: <>Una esfera de 12 segmentos con normales de <b>cara</b>: cada triángulo tiene una sola normal (las flechas), así que recibe una sola luz. Se ven las facetas. Cada flecha es cross(b − a, c − a): apunta afuera porque los vértices van en orden antihorario vistos desde afuera.</>, state: { ...initial }, duration: 5.5 },
     { caption: <>Normales de <b>vértice</b>: en cada vértice se promedian las normales de las caras que lo tocan. Las flechas ya no son perpendiculares a las caras.</>, state: { show: 'vertex', crease: 180, focus: 'n' }, duration: 6, tween: 0.5 },
     { caption: <>El fragment shader interpola esas normales en cada píxel: la luz cambia suave y la esfera se ve lisa. <b>La geometría es la misma</b>: mirá la silueta, sigue facetada.</>, state: { show: 'none' }, duration: 6 },
     { caption: <>En un <b>cubo</b>, promediar es un error: las caras dejan de verse planas y aparecen manchas. Las esquinas de un cubo son bordes duros.</>, state: { shape: 'cube', show: 'vertex', rotY: 0.6, rotX: 0.45 }, duration: 6, tween: 1 },
@@ -334,6 +407,26 @@ export default defineLesson<S>({
         { id: 'all', label: 'Todo liso, también el borde de la tapa', why: 'Eso pasa con un ángulo mayor que 90°.' },
         { id: 'none', label: 'Todo facetado', why: 'Eso pasa con un ángulo menor que 22.5°.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'El relieve de un mapa',
+      body: <>Los mapas con relieve (el hillshade de Mapbox, un terreno en un sitio de turismo) no dibujan sombras: calculan la normal del terreno en cada punto, con la pendiente de la altura, y la comparan con la dirección del sol. Misma altura, otra luz.</>,
+      Demo: Hillshade,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Low-poly a propósito',
+      body: <>La estética low-poly de tantos sitios es la esfera de 12 segmentos con normales de <b>cara</b>. three.js lo hace con <code>flatShading</code>, y si querés bordes duros solo donde se dobla mucho, está el mismo ángulo de corte de la lección.</>,
+      code: "new THREE.MeshStandardMaterial({ flatShading: true })\n// o: suave hasta 30°, duro de ahí para arriba\ngeometry = toCreasedNormals(geometry, THREE.MathUtils.degToRad(30))",
+    },
+    {
+      tag: 'Juegos',
+      title: '¿Se puede caminar por esta pendiente?',
+      body: <>Un personaje sube una rampa pero resbala en una pared: se compara la normal del suelo con "arriba". <code>dot(n, arriba)</code> es el coseno del ángulo con la vertical: 1 en el piso plano, 0.707 a 45°, 0 en una pared.</>,
+      code: 'const UP = new THREE.Vector3(0, 1, 0)\nconst maxSlope = Math.cos(THREE.MathUtils.degToRad(45)) // 0.707\nconst walkable = hit.face.normal.dot(UP) > maxSlope',
     },
   ],
   video: { title: 'Basic Lighting', source: 'LearnOpenGL (artículo en inglés)', url: 'https://learnopengl.com/Lighting/Basic-Lighting' },

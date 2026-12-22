@@ -31,13 +31,17 @@ Cada lección tiene, en este orden:
    momento podés **tomar el control** y seguir tocando desde ahí.
 4. **Comparaciones**: antes/después y toggles de "rompelo" (por ejemplo `atan` vs `atan2`, o
    sin depth test).
-5. **Desafíos**: un objetivo en una frase (por ejemplo "arrastrá B para que a·b = 0" o
+5. **¿Dónde se usa?**: 2 o 3 casos reales (juegos, web, creative dev, motores 3D), cada uno
+   con una frase concreta y, en al menos uno, una demo chiquita para tocar (el enemigo más
+   cercano, el cono de visión de un guardia, una cámara que sigue al jugador, el scroll que
+   anima un valor, partículas aditivas, un hero con noise…).
+6. **Desafíos**: un objetivo en una frase (por ejemplo "arrastrá B para que a·b = 0" o
    "arreglá el triángulo sin apagar el culling"). Se chequean solos con tolerancia, tienen un
    medidor de "qué tan cerca estás", pistas progresivas y un botón **Mostrame** que anima la
    solución.
-6. **Preguntas rápidas**: multiple choice, varias visuales. Si te equivocás, te dice por qué y
+7. **Preguntas rápidas**: multiple choice, varias visuales. Si te equivocás, te dice por qué y
    te lleva al paso del modo play que lo explica.
-7. **Un video, artículo o recurso interactivo** curado (todos los links están verificados).
+8. **Un video, artículo o recurso interactivo** curado (todos los links están verificados).
 
 Todo se guarda en `localStorage` para seguir exactamente donde quedaste: el progreso
 (preguntas acertadas y desafíos completados, que aparecen como "conceptos confirmados"), la
@@ -143,7 +147,8 @@ scripts/          register-lessons.py (regenera registry.ts y routes.ts), shot.m
   píxeles y un cubo con depth test). También cubre la regla top-left, el clipping y los errores
   de shader.
 - **Lecciones**: datos (preguntas, desafíos, rutas) y un smoke test de render por paso y por
-  desafío.
+  desafío. Cada lección trae 2 o 3 casos de "¿Dónde se usa?" con títulos únicos y al menos
+  una demo, y cada demo renderiza en Chromium sin errores de GL.
 - **Términos presentados antes de usarse** (`tests/unit/terms.test.ts`): todo término técnico
   de una pregunta, un desafío o un caption tiene que aparecer antes en el material de esa
   lección o de una anterior (intro, captions, comparaciones y el texto del panel y la demo en

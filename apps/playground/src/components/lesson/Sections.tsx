@@ -1,6 +1,6 @@
 'use client'
 import { useState, type ReactNode } from 'react'
-import type { Lesson, Question } from '@/lessons/types'
+import type { Lesson, Question, UseCase } from '@/lessons/types'
 import { matchesPatch, type Plain } from '@/lib/tween'
 import { progress, useProgress } from '@/lib/progress'
 import { cn } from '@/lib/cn'
@@ -226,6 +226,41 @@ export function VideoBlock({ lesson }: { lesson: Lesson<Plain> }) {
           ))}
         </div>
       </div>
+    </section>
+  )
+}
+
+const TAG_TONE: Record<string, string> = {
+  Juegos: 'bg-rose-50 text-rose-700 ring-rose-200/70',
+  Web: 'bg-sky-50 text-sky-700 ring-sky-200/70',
+  'Creative dev': 'bg-amber-50 text-amber-800 ring-amber-200/70',
+  'Motores 3D': 'bg-emerald-50 text-emerald-700 ring-emerald-200/70',
+}
+
+/** "¿Dónde se usa?": casos reales del concepto, con demos chiquitas. */
+export function UsesBlock({ lesson }: { lesson: Lesson<Plain> }) {
+  if (!lesson.uses?.length) return null
+  // primero los que tienen demo; en dos columnas tipo masonry para que no queden huecos
+  const ordered = [...lesson.uses.filter((u) => u.Demo), ...lesson.uses.filter((u) => !u.Demo)]
+  const card = (u: UseCase) => (
+    <article key={u.title} data-use={u.title} className="mb-4 break-inside-avoid overflow-hidden rounded-2xl bg-white ring-1 ring-zinc-200/70">
+      {u.Demo && (
+        <div className="border-b border-zinc-100 bg-zinc-50/60">
+          <u.Demo />
+        </div>
+      )}
+      <div className="p-4 sm:p-5">
+        <span className={cn('inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1', TAG_TONE[u.tag])}>{u.tag}</span>
+        <h3 className="mt-2 text-[16px] font-semibold tracking-tight text-zinc-900">{u.title}</h3>
+        <p className="mt-1 text-[14px] leading-relaxed text-zinc-600 [&_b]:font-semibold [&_b]:text-zinc-900 [&_code]:rounded [&_code]:bg-zinc-100 [&_code]:px-1 [&_code]:font-mono [&_code]:text-[12.5px]">{u.body}</p>
+        {u.code && <pre className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-zinc-950 px-3 py-2.5 font-mono text-[12px] leading-relaxed text-zinc-100">{u.code}</pre>}
+      </div>
+    </article>
+  )
+  return (
+    <section id="donde-se-usa" className="scroll-mt-24">
+      <SectionTitle kicker="Para qué sirve" title="¿Dónde se usa?" />
+      <div className="gap-4 lg:columns-2">{ordered.map(card)}</div>
     </section>
   )
 }

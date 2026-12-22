@@ -1,8 +1,9 @@
 'use client'
 import { Handle, Plot2D, Text } from '@/components/viz/plot2d'
-import { PanelSection, Toggle } from '@/components/viz/controls'
-import { fmt } from '@/components/viz/colors'
-import { ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
+import { DemoNote, PanelSection, Slider, Toggle } from '@/components/viz/controls'
+import { C, fmt } from '@/components/viz/colors'
+import { LiveShader, ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
+import { useState } from 'react'
 import { length } from '@/lib/glsl'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -83,6 +84,102 @@ const diffTo = (t: Partial<S>) => (s: S) => stateDiff(shader, s, { ...initial, .
 const T1: Partial<S> = { r: true, g: true, centered: true, aspect: false, circle: false }
 const T2: Partial<S> = { r: false, g: true, centered: true, aspect: true, circle: true }
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+const GLOW = `
+uniform vec2 uMouse;
+uniform float uFix;
+
+void main() {
+  vec3 col = vec3(0.30, 0.12, 0.50) + (vec3(0.05, 0.06, 0.18) - vec3(0.30, 0.12, 0.50)) * vUv.y;
+  vec2 d = vUv - uMouse;
+  if (uFix > 0.5) d.x *= uResolution.x / uResolution.y;
+  float glow = max(0.0, 1.0 - length(d) / 0.3);
+  col += vec3(1.0, 0.55, 0.30) * glow * glow;
+  outColor = vec4(col, 1.0);
+}`
+
+/** Fondo de hero: degradé con vUv.y y un brillo que sigue al cursor, con o sin corregir el aspecto. */
+function HeroGlow() {
+  const [m, setM] = useState<[number, number]>([0.62, 0.55])
+  const [fix, setFix] = useState(true)
+  return (
+    <div>
+      <div
+        className="relative touch-none select-none"
+        role="img"
+        aria-label="Fondo con degradé y un brillo que sigue al cursor"
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setM([Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height))])
+        }}
+      >
+        <LiveShader body={GLOW} uniforms={{ uMouse: m, uFix: fix ? 1 : 0 }} width={560} height={240} />
+        <div className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-white">
+          <div className="text-[22px] font-semibold tracking-tight">Estudio Norte</div>
+          <div className="text-[13px] text-white/70">Sitios con WebGL</div>
+        </div>
+      </div>
+      <div className="px-4 pt-2">
+        <Toggle label="Corregir el aspecto (x · ancho / alto)" value={fix} onChange={setFix} />
+      </div>
+      <DemoNote>
+        mové el cursor · uMouse = ({fmt(m[0], 2)}, {fmt(m[1], 2)}) · {fix ? 'el brillo es redondo' : 'sin corregir sale ovalado: el lienzo es 2.3 veces más ancho que alto'}
+      </DemoNote>
+    </div>
+  )
+}
+
+/** Una "foto" de 3:2 dibujada a mano, en coordenadas 0..300 × 0..200. */
+function Photo() {
+  return (
+    <>
+      <rect width={300} height={200} fill="#7dd3fc" />
+      <rect y={110} width={300} height={90} fill="#bbf7d0" />
+      <circle cx={210} cy={60} r={26} fill="#fde047" />
+      <polygon points="0,140 70,60 130,130 180,80 260,150 300,120 300,200 0,200" fill="#4d7c0f" />
+      <polygon points="0,170 300,160 300,200 0,200" fill="#365314" />
+      <rect x={142} y={96} width={16} height={40} fill="#78350f" />
+      <circle cx={150} cy={90} r={22} fill="#15803d" />
+    </>
+  )
+}
+
+/** object-fit: cover en un shader: qué pedazo de la textura (en uv) cae en el plano. */
+function CoverImage() {
+  const [aspect, setAspect] = useState(2.4)
+  const [cover, setCover] = useState(true)
+  const IA = 1.5
+  const sc = [Math.min(aspect / IA, 1), Math.min(IA / aspect, 1)]
+  const H = 150, PW = Math.min(330, H * aspect), PH = PW / aspect
+  // ventana de uv sobre la textura (miniatura de 150 × 100)
+  const TW = 150, TH = 100
+  const win = cover ? { x: (0.5 - sc[0] / 2) * TW, y: (0.5 - sc[1] / 2) * TH, w: sc[0] * TW, h: sc[1] * TH } : { x: 0, y: 0, w: TW, h: TH }
+  return (
+    <div>
+      <svg viewBox="0 0 560 210" className="block w-full select-none" role="img" aria-label="Una imagen mapeada en un plano, estirada o con cover">
+        <rect width={560} height={210} fill="#fff" />
+        <text x={20} y={30} fontSize={11.5} fill={C.muted} fontFamily="var(--font-mono)">textura (uv 0..1)</text>
+        <svg x={20} y={50} width={TW} height={TH} viewBox="0 0 300 200" preserveAspectRatio="none">
+          <Photo />
+        </svg>
+        <rect x={20 + win.x} y={50 + win.y} width={win.w} height={win.h} fill="none" stroke={C.a} strokeWidth={2} />
+        <text x={20} y={170} fontSize={11.5} fill={C.ink} fontFamily="var(--font-mono)">uv usada: {fmt(cover ? sc[0] : 1, 2)} × {fmt(cover ? sc[1] : 1, 2)}</text>
+        <text x={210} y={30} fontSize={11.5} fill={C.muted} fontFamily="var(--font-mono)">plano {fmt(aspect, 2)} : 1</text>
+        <svg x={210 + (330 - PW) / 2} y={45 + (H - PH) / 2} width={PW} height={PH} viewBox="0 0 300 200" preserveAspectRatio={cover ? 'xMidYMid slice' : 'none'}>
+          <Photo />
+        </svg>
+        <rect x={210 + (330 - PW) / 2} y={45 + (H - PH) / 2} width={PW} height={PH} fill="none" stroke={C.ink} strokeWidth={1.5} />
+      </svg>
+      <div className="grid items-center gap-3 px-4 sm:grid-cols-2">
+        <Slider label="Ancho / alto del plano" value={aspect} min={0.6} max={3} step={0.05} onChange={setAspect} />
+        <Toggle label="cover (recortar uv)" value={cover} onChange={setCover} />
+      </div>
+      <DemoNote>{cover ? 'el sol sigue redondo: se usa solo el pedazo de uv del recuadro rojo' : 'uv 0..1 entera sobre un plano de otra proporción: la foto se estira'}</DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm03.01',
   module: 'm03',
@@ -98,7 +195,7 @@ export default defineLesson<S>({
   Demo,
   Panel,
   steps: [
-    { caption: <>Cada píxel recibe su <code>vUv</code>. Pintamos <b>u en el rojo</b>: negro a la izquierda (u = 0), rojo a la derecha (u = 1).</>, state: { ...initial, r: true, g: false, focus: 'uv color', probe: [0.25, 0.5] }, duration: 5 },
+    { caption: <>Cada píxel recibe su <code>vUv</code>, con (0, 0) <b>abajo a la izquierda</b> (así en WebGL y en three.js). Pintamos <b>u en el rojo</b>: negro a la izquierda (u = 0), rojo a la derecha (u = 1).</>, state: { ...initial, r: true, g: false, focus: 'uv color', probe: [0.25, 0.5] }, duration: 5 },
     { caption: <>Ahora <b>v en el verde</b>: sube de abajo hacia arriba.</>, state: { r: false, g: true, focus: 'color', probe: [0.5, 0.8] }, duration: 4.5 },
     { caption: <>Los dos a la vez: el gradiente clásico. Arriba a la derecha, rojo + verde = amarillo.</>, state: { r: true, g: true, probe: [0.9, 0.9] }, duration: 4.5 },
     { caption: <><code>p * 2.0 − 1.0</code> lleva el origen al centro: ahora va de −1 a 1. Los valores negativos se ven negros, porque el color se recorta a 0.</>, state: { centered: true, focus: 'center', probe: [0.3, 0.35] }, duration: 6 },
@@ -164,6 +261,28 @@ export default defineLesson<S>({
         { id: 'length', label: 'Porque length() no es exacta en la GPU', why: 'length es exacta; el problema son las unidades de x y de y.' },
         { id: 'center', label: 'Porque faltaba centrar', why: 'Centrar mueve el círculo, no lo deforma.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'El brillo que sigue al cursor',
+      body: <>El fondo de un hero: un degradé con <code>vUv.y</code> y un brillo alrededor del mouse. El mouse llega en píxeles del DOM, con y hacia abajo: hay que pasarlo a uv (0..1, y hacia arriba) y corregir el aspecto, o el brillo sale ovalado.</>,
+      code: 'uMouse.value.set(e.clientX / innerWidth, 1 - e.clientY / innerHeight)\n// en el fragment shader:\nvec2 d = (vUv - uMouse) * vec2(uResolution.x / uResolution.y, 1.0);\nfloat glow = 1.0 - length(d) / 0.3;',
+      Demo: HeroGlow,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Imágenes en WebGL con cover',
+      body: <>En una galería con WebGL cada foto es un plano con su textura. Si el plano y la foto tienen otra proporción, uv de 0 a 1 la estira. Achicar el rango de uv alrededor del centro hace lo mismo que <code>object-fit: cover</code> en CSS.</>,
+      code: 'vec2 s = vec2(min(uPlane / uImage, 1.0), min(uImage / uPlane, 1.0));\nvec2 uv = (vUv - 0.5) * s + 0.5;\noutColor = texture(uMap, uv);',
+      Demo: CoverImage,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'Las uv de un modelo',
+      body: <>En un plano, uv sale sola. En un modelo 3D, el artista "despliega" la malla en Blender y cada vértice guarda su uv: así la textura de una cara cae en su lugar. three.js la lee del atributo <code>uv</code> y el shader recibe <code>vUv</code> ya interpolado.</>,
+      code: 'geometry.attributes.uv // 2 números por vértice\nmaterial.map = texture // three.js la muestrea con esas uv',
     },
   ],
   video: { title: 'Uniforms y gl_FragCoord', source: 'The Book of Shaders, cap. 3 (en español)', url: 'https://thebookofshaders.com/03/?lan=es' },

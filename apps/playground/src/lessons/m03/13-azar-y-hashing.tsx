@@ -1,11 +1,13 @@
 'use client'
 import { Dot, Plot2D, Polygon, Text } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
-import { ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
+import { LiveShader, ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
 import { f32, fract, length, mix3, smoothstep } from '@/lib/glsl'
+import { useRef, useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 import { ink } from './12-patrones'
+import { useVisibleFrames } from '@/components/viz/frames'
 
 type Hash = 'linear' | 'uint'
 type Use = 'gray' | 'truchet' | 'dots'
@@ -117,7 +119,13 @@ function Panel({ state: s, set }: DemoProps<S>) {
         <Segmented value={s.hash} onChange={(hash) => set({ hash, focus: 'hash' })} size="sm" options={[{ value: 'linear', label: 'cuenta lineal' }, { value: 'uint', label: 'lowbias32 (bits)' }]} />
         <Pairs s={s} />
         <p className="text-[12px] leading-relaxed text-zinc-500">
-          Cada punto es (valor de una celda, valor de la de al lado). {s.hash === 'linear' ? 'Caen sobre rectas: el vecino es predecible.' : 'Llenan el cuadrado: el vecino no dice nada.'}
+          Cada punto es (valor de una celda, valor de la de al lado). {s.hash === 'linear' ? 'Los valores se reparten parejo de 0 a 1 (sobre cada eje no quedan huecos), pero caen sobre rectas: el vecino es predecible.' : 'Llenan el cuadrado: el vecino no dice nada.'}
+        </p>
+      </PanelSection>
+      <PanelSection title="El hash de internet">
+        <code className="block font-mono text-[11.5px] text-zinc-700">fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453)</code>
+        <p className="text-[12px] leading-relaxed text-zinc-500">
+          Es el más copiado. Toma el seno de un número grande, lo multiplica por 43758 y se queda con los decimales: justo los últimos bits, que cada GPU calcula con su propia precisión (lección 03.10). Puede dar otra imagen en otra GPU. Por eso acá usamos enteros: exactos en todos lados.
         </p>
       </PanelSection>
       <PanelSection title="Uso">
@@ -125,6 +133,97 @@ function Panel({ state: s, set }: DemoProps<S>) {
         <Slider label="uSeed (semilla)" value={s.seed} min={0} max={9} step={1} format={(v) => fmt(whole(v), 0)} onChange={(seed) => set({ seed, focus: 'hash' })} />
         <Slider label="uCells" value={s.n} min={3} max={16} step={1} format={(v) => fmt(whole(v), 0)} onChange={(n) => set({ n })} />
       </PanelSection>
+    </div>
+  )
+}
+
+/* ---------- ¿Dónde se usa? ---------- */
+
+
+const GRAIN_BODY = `
+uniform float uFrame;
+uniform float uAmount;
+uint lowbias32(uint x) {
+  x ^= x >> 16; x *= 0x7feb352du;
+  x ^= x >> 15; x *= 0x846ca68bu;
+  x ^= x >> 16;
+  return x;
+}
+void main() {
+  // la "foto": cielo, sol y colinas
+  float aspect = uResolution.x / uResolution.y;
+  vec3 col = mix(vec3(0.95, 0.66, 0.45), vec3(0.22, 0.28, 0.50), vUv.y);
+  float sun = length((vUv - vec2(0.68, 0.58)) * vec2(aspect, 1.0));
+  col = mix(col, vec3(1.0, 0.92, 0.75), 1.0 - smoothstep(0.11, 0.115, sun));
+  float hill = 0.3 + 0.07 * sin(vUv.x * 9.0) + 0.03 * sin(vUv.x * 23.0 + 1.0);
+  col = mix(col, vec3(0.13, 0.14, 0.22), step(vUv.y, hill));
+  // grano: un número al azar por píxel y por frame
+  uvec2 q = uvec2(gl_FragCoord.xy);
+  float h = float(lowbias32(q.x ^ lowbias32(q.y ^ lowbias32(uint(uFrame))))) / 4294967295.0;
+  col += (h - 0.5) * uAmount;
+  outColor = vec4(col, 1.0);
+}`
+
+/** Grano de película: el hash del píxel y del número de frame. */
+function FilmGrain() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [frame, setFrame] = useState(0)
+  const [live, setLive] = useState(true)
+  const [amount, setAmount] = useState(0.22)
+  const liveRef = useRef(live)
+  liveRef.current = live
+  useVisibleFrames(ref, (t) => {
+    if (!liveRef.current) return
+    const f = Math.floor(t * 24)
+    setFrame((old) => (old === f ? old : f))
+  })
+  return (
+    <div ref={ref}>
+      <div role="img" aria-label="Imagen con grano de película">
+        <LiveShader body={GRAIN_BODY} uniforms={{ uFrame: live ? frame : 0, uAmount: amount }} width={560} height={250} />
+      </div>
+      <div className="grid gap-3 px-4 pt-3 sm:grid-cols-2">
+        <Slider label="uAmount" value={amount} min={0} max={0.5} step={0.01} onChange={setAmount} />
+        <Toggle label="Otra semilla en cada frame" value={live} onChange={setLive} />
+      </div>
+      <DemoNote>con la semilla fija el grano parece mugre en la pantalla; con una por frame (24 por segundo) parece película</DemoNote>
+    </div>
+  )
+}
+
+const TREES = 19
+
+/** Un bosque: un solo árbol, y el hash del número de instancia decide alto, ancho, lugar y color. */
+function HashForest() {
+  const [seed, setSeed] = useState(4)
+  const [vary, setVary] = useState(true)
+  const W = 560, H = 230, GROUND = 205
+  const trees = Array.from({ length: TREES }, (_, i) => {
+    const h = (k: number) => (vary ? hash('uint', i, k, seed) : 0.5)
+    const x = 18 + i * 28.5 + (h(0) - 0.5) * 16
+    const ht = 60 + 120 * h(1)
+    const w = 30 + 26 * h(2)
+    const g = h(3)
+    const col = `rgb(${Math.round(30 + 40 * g)}, ${Math.round(95 + 60 * g)}, ${Math.round(70 + 20 * g)})`
+    return { x, ht, w, col, i }
+  }).sort((a, b) => a.ht - b.ht)
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" role="img" aria-label="Bosque donde cada árbol varía según un hash">
+        <rect width={W} height={H} fill="#eef4ee" />
+        <rect y={GROUND} width={W} height={H - GROUND} fill="#cfe0c8" />
+        {trees.map((t) => (
+          <g key={t.i}>
+            <rect x={(t.x - 3).toFixed(1)} y={GROUND - 16} width={6} height={16} fill="#7c5a3c" />
+            <polygon points={`${(t.x - t.w / 2).toFixed(1)},${GROUND - 12} ${(t.x + t.w / 2).toFixed(1)},${GROUND - 12} ${t.x.toFixed(1)},${(GROUND - 12 - t.ht).toFixed(1)}`} fill={t.col} />
+          </g>
+        ))}
+      </svg>
+      <div className="grid gap-3 px-4 pt-3 sm:grid-cols-2">
+        <Slider label="uSeed" value={seed} min={0} max={30} step={1} format={(v) => fmt(v, 0)} onChange={(v) => setSeed(Math.round(v))} />
+        <Toggle label="Variar con hash(instancia)" value={vary} onChange={setVary} />
+      </div>
+      <DemoNote>{TREES} árboles, una sola malla · volvé a una semilla y sale el mismo bosque: no hay nada que guardar</DemoNote>
     </div>
   )
 }
@@ -158,9 +257,10 @@ export default defineLesson<S>({
   Demo,
   Panel,
   steps: [
-    { caption: <>Queremos un número al azar por celda. Primer intento: una cuenta lineal con el id de la celda.</>, state: { ...initial, focus: 'hash' }, duration: 5.5 },
-    { caption: <>Se ven diagonales: celdas vecinas dan valores relacionados. El gráfico lo confirma: los pares caen sobre rectas.</>, state: { focus: 'hash' }, duration: 6 },
+    { caption: <>Un <code>Math.random()</code> guarda un estado que avanza en cada llamada; en la GPU miles de píxeles corren a la vez sin memoria compartida, así que no hay dónde guardarlo. Queremos un número al azar por celda que salga solo del id. Primer intento: una cuenta lineal.</>, state: { ...initial, focus: 'hash' }, duration: 8 },
+    { caption: <>Los valores se reparten parejo entre 0 y 1, pero se ven diagonales: celdas vecinas dan valores relacionados. El gráfico lo confirma: los pares caen sobre rectas.</>, state: { focus: 'hash' }, duration: 6.5 },
     { caption: <>Un hash de verdad mezcla los bits del id (xor, corrimientos, multiplicaciones). Ya no queda relación visible: los pares llenan el cuadrado.</>, state: { hash: 'uint' }, duration: 7 },
+    { caption: <>En internet vas a ver <code>fract(sin(dot(p, …)) * 43758.5453)</code>. Anda, pero se queda con los últimos decimales de un seno de un número grande, y esos bits cada GPU los calcula a su manera: la imagen puede cambiar de GPU a GPU. Con enteros es exacto.</>, state: { focus: 'hash' }, duration: 8 },
     { caption: <>Es <b>determinista</b>: mismo id y misma semilla, mismo número, en cada frame y en cada GPU. Otra semilla es otra tirada.</>, state: { seed: 3, focus: 'h' }, duration: 6 },
     { caption: <>Con un número por celda, la baldosa de Truchet de la lección anterior se vuelve un laberinto.</>, state: { use: 'truchet', focus: 'use' }, duration: 6 },
     { caption: <>Con la cuenta lineal, el laberinto delata su patrón.</>, state: { hash: 'linear', focus: 'hash' }, duration: 5 },
@@ -189,7 +289,7 @@ export default defineLesson<S>({
     {
       id: 'same',
       prompt: '¿Qué pasa si llamás hash(id) dos veces con el mismo id y la misma semilla?',
-      step: 3,
+      step: 4,
       options: [
         { id: 'same', label: 'Da exactamente lo mismo', correct: true, why: 'Es una función: misma entrada, misma salida. Por eso la imagen no titila.' },
         { id: 'diff', label: 'Da otro valor cada vez', why: 'Eso sería un generador con estado; un hash no tiene.' },
@@ -209,12 +309,46 @@ export default defineLesson<S>({
     {
       id: 'sin',
       prompt: 'El clásico fract(sin(dot(p, …)) * 43758.5453) puede dar imágenes distintas en distintas GPU. ¿Por qué?',
-      step: 2,
+      step: 3,
       options: [
         { id: 'prec', label: 'sin de números grandes y la multiplicación pierden precisión de forma distinta en cada GPU', correct: true, why: 'Es el problema de la lección de precisión: fract amplifica los últimos bits, que cada GPU calcula a su manera.' },
         { id: 'rand', label: 'Porque sin tiene una parte al azar', why: 'sin es determinista; lo que varía es su precisión.' },
         { id: 'never', label: 'No puede: siempre da lo mismo', why: 'En la práctica cambia entre GPU. Por eso acá usamos un hash de enteros, exacto en todos lados.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Creative dev',
+      title: 'Grano de película',
+      body: (
+        <>
+          El grano que le da textura analógica a un hero o a un post-procesado es un hash del píxel <b>y del número de frame</b>: un valor nuevo por píxel 24 veces por segundo, sumado al color. Sin el frame en la entrada, el grano queda quieto.
+        </>
+      ),
+      code: 'uvec2 q = uvec2(gl_FragCoord.xy);\nuint n = lowbias32(q.x ^ lowbias32(q.y ^ uint(uFrame)));\ncol += (float(n) / 4294967295.0 - 0.5) * uAmount;',
+      Demo: FilmGrain,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'Mil árboles distintos con una malla',
+      body: (
+        <>
+          Con instancing se dibuja una sola malla miles de veces en un draw call. Para que no sean clones, el vertex shader hashea el número de instancia (<code>gl_InstanceID</code>) y saca de ahí alto, giro y color. Es determinista: el bosque es el mismo en cada frame.
+        </>
+      ),
+      code: 'uint h = lowbias32(uint(gl_InstanceID));\nfloat height = 0.6 + 0.8 * float(h & 0xFFFFu) / 65535.0;',
+      Demo: HashForest,
+    },
+    {
+      tag: 'Web',
+      title: 'Dithering contra las bandas',
+      body: (
+        <>
+          Un degradé oscuro de fondo se ve en <b>escalones</b>: con 8 bits por canal hay solo 256 niveles. Sumar un hash por píxel de ±medio nivel antes de escribir el color rompe los bordes de cada banda y el ojo ve un degradé liso.
+        </>
+      ),
+      code: 'col += (hash(floor(gl_FragCoord.xy)) - 0.5) / 255.0;',
     },
   ],
   video: { title: 'Random', source: 'The Book of Shaders, cap. 10 (en inglés)', url: 'https://thebookofshaders.com/10/' },

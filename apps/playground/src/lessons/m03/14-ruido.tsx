@@ -1,11 +1,13 @@
 'use client'
 import { Dot, FunctionPlot, Handle, Plot2D, Segment, Text } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
 import { ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
 import { f32, fract, mix, mix3 } from '@/lib/glsl'
+import { useRef, useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 import { lowbias32 } from './13-azar-y-hashing'
+import { useVisibleFrames } from '@/components/viz/frames'
 
 type Kind = 'cells' | 'value' | 'gradient'
 type Interp = 'linear' | 'cubic' | 'quintic'
@@ -142,6 +144,13 @@ function Panel({ state: s, set }: DemoProps<S>) {
       <PanelSection title="Ruido">
         <Segmented value={s.kind} onChange={(kind) => set({ kind, focus: 'kind' })} size="sm" options={[{ value: 'cells', label: 'por celda' }, { value: 'value', label: 'value noise' }, { value: 'gradient', label: 'gradient noise' }]} />
         {s.kind !== 'cells' && <Segmented value={s.interp} onChange={(interp) => set({ interp, focus: 'interp' })} size="sm" options={(Object.keys(FADE) as Interp[]).map((k) => ({ value: k, label: FADE[k].label }))} />}
+        {s.kind !== 'cells' && (
+          <p className="text-[12px] leading-relaxed text-zinc-500">
+            {s.interp === 'linear' && 'Lineal: la pendiente cambia de golpe al cruzar cada borde de celda. Ese quiebre es el pliegue.'}
+            {s.interp === 'cubic' && 'Cúbica, f²(3 − 2f): llega a 0 y a 1 plana (pendiente 0), así que de una celda a la otra la pendiente no salta. La curvatura sí salta un poco.'}
+            {s.interp === 'quintic' && 'Quíntica: llega plana y además sin curvatura. Ni pliegues ni quiebres de brillo en los bordes.'}
+          </p>
+        )}
         <Slider label="uScale (celdas de alto)" value={s.scale} min={2} max={16} step={1} format={(v) => fmt(v, 0)} onChange={(scale) => set({ scale, row: Math.min(s.row, scale - 0.1), focus: 'p' })} />
         <Toggle label="Mostrar la grilla" value={s.grid} onChange={(grid) => set({ grid })} hint={s.kind === 'gradient' ? 'Las flechas son la pendiente al azar de cada esquina' : undefined} />
       </PanelSection>
@@ -153,6 +162,121 @@ function Panel({ state: s, set }: DemoProps<S>) {
           {s.kind === 'gradient' && 'En las esquinas no hay un valor sino una pendiente: sobre una fila de la grilla, la curva pasa por 0.5 en cada punto.'}
         </p>
       </PanelSection>
+    </div>
+  )
+}
+
+/* ---------- ¿Dónde se usa? ---------- */
+
+const TERRAIN_KINDS: { value: Kind; label: string }[] = [
+  { value: 'cells', label: 'por celda' },
+  { value: 'value', label: 'value' },
+  { value: 'gradient', label: 'gradient' },
+]
+
+/** El perfil de un nivel 2D: la altura del piso es ruido en x. */
+function NoiseTerrain() {
+  const [kind, setKind] = useState<Kind>('gradient')
+  const [off, setOff] = useState(3.3)
+  const drag = useRef<{ x: number; off: number } | null>(null)
+  const W = 560, H = 230, CELLS = 7, k = W / CELLS
+  const s = { kind, interp: 'quintic' as const }
+  const yOf = (n: number) => 36 + (1 - n) * 160
+  const pts: string[] = []
+  for (let i = 0; i <= 280; i++) {
+    const x = (i / 280) * CELLS
+    pts.push(`${(x * k).toFixed(1)},${yOf(noise(s, off + x, 0.37)).toFixed(1)}`)
+  }
+  const first = Math.ceil(off)
+  const lattice = Array.from({ length: CELLS + 1 }, (_, i) => first + i).filter((x) => x - off <= CELLS)
+  const px = W * 0.3
+  const py = yOf(noise(s, off + px / k, 0.37))
+  return (
+    <div>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="block w-full cursor-grab touch-none select-none active:cursor-grabbing"
+        role="img"
+        aria-label="Terreno de un juego 2D hecho con ruido"
+        onPointerDown={(e) => {
+          drag.current = { x: e.clientX, off }
+          e.currentTarget.setPointerCapture(e.pointerId)
+        }}
+        onPointerMove={(e) => {
+          if (!drag.current) return
+          const r = e.currentTarget.getBoundingClientRect()
+          setOff(Math.max(0, drag.current.off - ((e.clientX - drag.current.x) / r.width) * CELLS))
+        }}
+        onPointerUp={() => (drag.current = null)}
+      >
+        <rect width={W} height={H} fill="#e0f2fe" />
+        <polygon points={`0,${H} ${pts.join(' ')} ${W},${H}`} fill="#65a30d" />
+        <polyline points={pts.join(' ')} fill="none" stroke="#3f6212" strokeWidth={3} strokeLinejoin="round" />
+        {kind !== 'cells' &&
+          lattice.map((x) => (
+            <g key={x}>
+              <line x1={((x - off) * k).toFixed(1)} x2={((x - off) * k).toFixed(1)} y1={0} y2={H} stroke="#0369a1" strokeOpacity={0.18} strokeDasharray="4 4" />
+              <circle cx={((x - off) * k).toFixed(1)} cy={yOf(noise(s, x, 0.37)).toFixed(1)} r={4} fill="#0369a1" />
+            </g>
+          ))}
+        <rect x={px - 9} y={(py - 22).toFixed(1)} width={18} height={22} rx={4} fill="#be123c" />
+      </svg>
+      <div className="px-4 pt-2">
+        <Segmented value={kind} onChange={setKind} size="sm" options={TERRAIN_KINDS} />
+      </div>
+      <DemoNote>arrastrá el piso para avanzar · los puntos son las esquinas de la grilla · por celda el personaje tendría que saltar escalones</DemoNote>
+    </div>
+  )
+}
+
+
+type Shake = 'cells' | 'gradient'
+const SHAKE_FREQ = 9
+/** Desplazamiento de la cámara en el tiempo t (en [-1, 1]), para un canal (x, y o giro). */
+const shakeAt = (kind: Shake, t: number, ch: number) => (noise({ kind, interp: 'quintic' }, 1 + t * SHAKE_FREQ, 0.37 + ch * 7) - 0.5) * 2
+const HIT_EVERY = 2.6
+const trauma = (t: number, hit: number) => Math.max(0, 1 - (t - hit) / 1.1)
+
+/** Sacudón de cámara: azar a saltos (un hash por instante) contra ruido. */
+function CameraShake() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [kind, setKind] = useState<Shake>('gradient')
+  const [t, setT] = useState(0.18)
+  const [hit, setHit] = useState(0)
+  useVisibleFrames(ref, (now) => {
+    const time = 0.18 + now
+    setT(time)
+    setHit((h) => (time - h > HIT_EVERY ? time : h))
+  })
+  const W = 560, H = 230, GH = 52
+  const a = trauma(t, hit) ** 2
+  const dx = 22 * a * shakeAt(kind, t, 0), dy = 14 * a * shakeAt(kind, t, 1), rot = 3 * a * shakeAt(kind, t, 2)
+  const graph: string[] = []
+  for (let i = 0; i <= 160; i++) {
+    const ti = t - 2 + (i / 160) * 2
+    const v = ti < 0 ? 0 : trauma(ti, ti >= hit ? hit : hit - HIT_EVERY) ** 2 * shakeAt(kind, ti, 0)
+    graph.push(`${((i / 160) * W).toFixed(1)},${(H - GH / 2 - v * (GH / 2 - 4)).toFixed(1)}`)
+  }
+  return (
+    <div ref={ref}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full select-none" role="img" aria-label="Cámara que tiembla con azar o con ruido" onClick={() => setHit(t)}>
+        <rect width={W} height={H - GH} fill="#1e1b4b" />
+        <g transform={`translate(${(W / 2 + dx).toFixed(2)} ${(88 + dy).toFixed(2)}) rotate(${rot.toFixed(2)}) translate(${-W / 2} -88)`}>
+          <rect x={-40} y={120} width={W + 80} height={80} fill="#312e81" />
+          <rect x={60} y={80} width={90} height={40} rx={4} fill="#4338ca" />
+          <rect x={380} y={60} width={120} height={60} rx={4} fill="#4338ca" />
+          <rect x={250} y={92} width={24} height={28} rx={5} fill="#fb7185" />
+          <circle cx={460} cy={34} r={14} fill="#fde68a" />
+        </g>
+        <rect y={H - GH} width={W} height={GH} fill="#fafafa" />
+        <line x1={0} x2={W} y1={H - GH / 2} y2={H - GH / 2} stroke="#e4e4e7" />
+        <polyline points={graph.join(' ')} fill="none" stroke={kind === 'gradient' ? '#0f766e' : '#c2410c'} strokeWidth={1.8} />
+        <text x={8} y={H - GH + 12} fontSize={10} fill="#71717a" fontFamily="var(--font-mono)">desplazamiento en x, últimos 2 s</text>
+      </svg>
+      <div className="flex flex-wrap items-center gap-3 px-4 pt-2">
+        <Segmented value={kind} onChange={setKind} size="sm" options={[{ value: 'cells', label: 'hash por instante' }, { value: 'gradient', label: 'gradient noise' }]} />
+      </div>
+      <DemoNote>tocá la escena para otro golpe · con hash la cámara salta entre posiciones; con ruido se sacude, pero sin teletransportarse</DemoNote>
     </div>
   )
 }
@@ -187,10 +311,10 @@ export default defineLesson<S>({
   steps: [
     { caption: <>El hash de la lección anterior da un valor por celda. Es azar, pero a saltos: el corte de perfil es una escalera.</>, state: { ...initial, focus: 'kind' }, duration: 6 },
     { caption: <><b>Value noise</b>: el valor al azar vive en las esquinas y en el medio se interpola. Sin saltos, pero con interpolación lineal se ven pliegues.</>, state: { kind: 'value', interp: 'linear', focus: 'kind' }, duration: 7 },
-    { caption: <>Con una curva que entra y sale suave, <code>f²(3 − 2f)</code>, los pliegues desaparecen.</>, state: { interp: 'cubic', focus: 'interp' }, duration: 5.5 },
+    { caption: <>La lineal cambia de pendiente de golpe en cada borde de celda: eso es el pliegue. Con una curva que llega <b>plana</b> a 0 y a 1, <code>f²(3 − 2f)</code>, la pendiente no salta y los pliegues desaparecen.</>, state: { interp: 'cubic', focus: 'interp' }, duration: 7.5 },
     { caption: <>Igual se nota la grilla: los máximos y mínimos caen en las esquinas.</>, state: { focus: 'kind' }, duration: 4.5 },
     { caption: <><b>Gradient noise</b>: en cada esquina hay una pendiente al azar (las flechas). Cada esquina aporta <code>dot(pendiente, distancia)</code> y se interpola con la quíntica.</>, state: { kind: 'gradient', interp: 'quintic', focus: 'kind' }, duration: 7.5 },
-    { caption: <>En el corte sobre una fila de la grilla: pasa por 0.5 en cada esquina y sube o baja según la flecha. Los extremos quedan entre esquinas: se ve menos la grilla.</>, state: { focus: 'interp' }, duration: 7 },
+    { caption: <>En el corte sobre una fila de la grilla: justo en la esquina la distancia es 0, así que <code>dot(pendiente, distancia)</code> = 0 y el ruido vale 0.5. Después sube o baja según la flecha. Los extremos quedan entre esquinas: se ve menos la grilla.</>, state: { focus: 'interp' }, duration: 8.5 },
     { caption: <>Sin la grilla y más chico ya parece una textura. La lección siguiente lo apila en capas.</>, state: { grid: false, scale: 12, row: 6, focus: 'p' }, duration: 5.5, tween: 3 },
   ],
   comparisons: [
@@ -232,6 +356,39 @@ export default defineLesson<S>({
         { id: 'fast', label: 'Porque es más rápida', why: 'Es un poco más cara; se usa porque se ve mejor.' },
         { id: 'range', label: 'Para que el resultado quede entre 0 y 1', why: 'La lineal también queda entre los valores de las esquinas.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Juegos',
+      title: 'El piso de un nivel infinito',
+      body: (
+        <>
+          Los juegos 2D de correr sin fin (y los mapas de altura en 3D) sacan la altura del piso de un ruido en x: nunca se repite, no hay que guardarlo y es continuo, así que el personaje puede caminarlo. Con un valor por celda serían escalones.
+        </>
+      ),
+      Demo: NoiseTerrain,
+    },
+    {
+      tag: 'Juegos',
+      title: 'Sacudón de cámara',
+      body: (
+        <>
+          Un golpe o una explosión sacuden la cámara. Con un número al azar nuevo por frame la imagen salta; con ruido evaluado en el tiempo se sacude suave. La amplitud se multiplica por un "trauma" que baja solo.
+        </>
+      ),
+      code: "import { SimplexNoise } from 'three/addons/math/SimplexNoise.js'\nconst simplex = new SimplexNoise()\nconst shake = simplex.noise(t * 9, 0) // entre −1 y 1, suave en t\ncamera.position.x = base.x + amp * trauma ** 2 * shake",
+      Demo: CameraShake,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'Que no se note la textura repetida',
+      body: (
+        <>
+          Una textura de pasto repetida en un terreno grande forma una grilla que el ojo detecta enseguida. Mezclarla con tierra según un ruido de baja frecuencia rompe la repetición con manchas que no se repiten.
+        </>
+      ),
+      code: 'float n = noise(vUv * 4.0);\nvec3 col = mix(grass, dirt, smoothstep(0.4, 0.6, n));',
     },
   ],
   video: { title: 'Noise', source: 'The Book of Shaders, cap. 11 (en inglés)', url: 'https://thebookofshaders.com/11/' },

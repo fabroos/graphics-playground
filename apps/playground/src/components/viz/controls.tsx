@@ -98,3 +98,8 @@ export function VecText({ v, c, digits = 2 }: { v: ArrayLike<number>; c?: string
     </span>
   )
 }
+
+/** Línea de ayuda debajo de una demo chiquita ("arrastrá al jugador · 5 lengthSq, 0 raíces"). */
+export function DemoNote({ children }: { children: ReactNode }) {
+  return <p className="px-4 py-2 font-mono text-[11.5px] leading-snug text-zinc-500">{children}</p>
+}

@@ -1,11 +1,13 @@
 'use client'
 import { Arrow, Dot, Plot2D } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
-import { ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
+import { LiveShader, ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
 import { mix3, mod, smoothstep } from '@/lib/glsl'
+import { useRef, useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 import { fbm as fbmOf } from './15-fbm'
+import { useVisibleFrames } from '@/components/viz/frames'
 
 type Op = 'none' | 'rotate' | 'wave' | 'warp' | 'warp2'
 type Pattern = 'checker' | 'marble'
@@ -147,6 +149,20 @@ function Demo({ state: s, challenge }: DemoProps<S>) {
   return <ShaderStage def={shader} s={s} target={target} overlay={overlay} />
 }
 
+/** Cuántas veces se evalúa noise por píxel: fbm = 4 (una por octava), disp = 2 fbm = 8. */
+export const noiseCount = (s: S) => (s.op === 'warp' ? 8 : s.op === 'warp2' ? 16 : 0) + (s.pattern === 'marble' ? 4 : 0)
+function Cost({ s }: { s: S }) {
+  const parts = [s.op === 'warp' ? 'disp: 2 fbm = 8' : s.op === 'warp2' ? 'dos disp: 2 × 8 = 16' : null, s.pattern === 'marble' ? 'patrón: 1 fbm = 4' : null].filter(Boolean)
+  return (
+    <div className="space-y-1">
+      <div className="font-mono text-[12px] text-zinc-700">
+        {noiseCount(s)} noise por píxel{parts.length ? ` (${parts.join(' + ')})` : ''}
+      </div>
+      <p className="text-[12px] leading-relaxed text-zinc-500">Cada fbm de 4 octavas llama a noise 4 veces; cada disp son 2 fbm (uno por eje).</p>
+    </div>
+  )
+}
+
 function Panel({ state: s, set }: DemoProps<S>) {
   return (
     <div className="space-y-4">
@@ -174,6 +190,103 @@ function Panel({ state: s, set }: DemoProps<S>) {
         <Segmented value={s.pattern} onChange={(pattern) => set({ pattern, focus: 'pattern' })} size="sm" options={[{ value: 'checker', label: 'tablero' }, { value: 'marble', label: 'fBm' }]} />
         <p className="text-[12px] leading-relaxed text-zinc-500">El patrón no cambia: cambia de dónde lee. Por eso la misma transformación sirve para cualquier patrón.</p>
       </PanelSection>
+      <PanelSection title="Costo por píxel">
+        <Cost s={s} />
+      </PanelSection>
+    </div>
+  )
+}
+
+/* ---------- ¿Dónde se usa? ---------- */
+
+
+/** Dos "fotos" procedurales para las demos: un atardecer con sol y un mar de círculos. */
+const IMAGES_GLSL = `
+vec3 imageA(vec2 p) {
+  vec3 col = mix(vec3(0.98, 0.62, 0.38), vec3(0.35, 0.22, 0.55), p.y * 0.5 + 0.5);
+  col = mix(col, vec3(1.0, 0.92, 0.7), 1.0 - smoothstep(0.38, 0.4, length(p - vec2(0.5, 0.15))));
+  float stripes = step(0.5, fract(p.y * 6.0));
+  return mix(col, col * 0.75, stripes * step(p.y, -0.2));
+}
+vec3 imageB(vec2 p) {
+  vec2 f = fract(p * 2.5) - 0.5;
+  float dots = 1.0 - smoothstep(0.28, 0.3, length(f));
+  return mix(vec3(0.06, 0.32, 0.36), vec3(0.95, 0.9, 0.78), dots);
+}`
+
+const TRANSITION_BODY = `
+uniform float uProgress;
+${NOISE_GLSL}
+${IMAGES_GLSL}
+void main() {
+  float aspect = uResolution.x / uResolution.y;
+  vec2 p = (vUv * 2.0 - 1.0) * vec2(aspect, 1.0);
+  float w = sin(3.14159265 * uProgress);       // 0 al principio y al final
+  vec2 d = disp(p * 0.8) * 0.6 * w;
+  vec3 a = imageA(p + d);
+  vec3 b = imageB(p - d);
+  float n = fbm(p * 1.5) - 0.5;
+  float m = smoothstep(-0.05, 0.05, uProgress * 1.6 - 0.8 + n + (vUv.x - 0.5) * 0.6);
+  outColor = vec4(mix(a, b, m), 1.0);
+}`
+
+/** Transición líquida: las dos imágenes leen en coordenadas corridas por ruido. */
+function LiquidTransition() {
+  const [progress, setProgress] = useState(0.5)
+  return (
+    <div>
+      <div role="img" aria-label="Transición líquida entre dos imágenes">
+        <LiveShader body={TRANSITION_BODY} uniforms={{ uProgress: progress }} width={560} height={250} />
+      </div>
+      <div className="px-4 pt-3">
+        <Slider label="uProgress (el progreso del scroll)" value={progress} min={0} max={1} step={0.005} onChange={setProgress} />
+      </div>
+      <DemoNote>arrastrá el progreso · las dos imágenes no cambian: cambia de dónde lee cada píxel, y el corte entre ellas también sigue un fbm</DemoNote>
+    </div>
+  )
+}
+
+const HOVER_BODY = `
+uniform vec2 uMouse;
+uniform float uTime;
+uniform float uStrength;
+${NOISE_GLSL}
+${IMAGES_GLSL}
+void main() {
+  float aspect = uResolution.x / uResolution.y;
+  vec2 p = (vUv * 2.0 - 1.0) * vec2(aspect, 1.0);
+  float near = 1.0 - smoothstep(0.0, 0.7, length(p - uMouse));  // 1 bajo el cursor, 0 lejos
+  vec2 q = p + disp(p * 1.2 + uTime * 0.3) * 0.35 * uStrength * near;
+  outColor = vec4(imageA(q), 1.0);
+}`
+const HW = 560, HH = 250
+
+/** Hover que deforma: domain warping solo cerca del cursor. */
+function HoverWarp() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [m, setM] = useState<[number, number]>([0.35, 0.1])
+  const [t, setT] = useState(0)
+  const [strength, setStrength] = useState(1)
+  useVisibleFrames(ref, setT)
+  const aspect = HW / HH
+  return (
+    <div ref={ref}>
+      <div
+        className="touch-none select-none"
+        role="img"
+        aria-label="Imagen que se deforma cerca del cursor"
+        onPointerMove={(e) => {
+          if (e.pointerType !== 'mouse' && !e.buttons) return
+          const r = e.currentTarget.getBoundingClientRect()
+          setM([((e.clientX - r.left) / r.width * 2 - 1) * aspect, -((e.clientY - r.top) / r.height * 2 - 1)])
+        }}
+      >
+        <LiveShader body={HOVER_BODY} uniforms={{ uMouse: m, uTime: t, uStrength: strength }} width={HW} height={HH} />
+      </div>
+      <div className="px-4 pt-3">
+        <Slider label="uStrength" value={strength} min={0} max={2} step={0.05} onChange={setStrength} />
+      </div>
+      <DemoNote>pasá el cursor por la imagen · el patrón es el mismo; cerca del cursor lee en coordenadas corridas por un fbm que se mueve</DemoNote>
     </div>
   )
 }
@@ -207,12 +320,12 @@ export default defineLesson<S>({
   Panel,
   steps: [
     { caption: <>El tablero no sabe nada de la pantalla: solo lee la coordenada que le pasan. Hasta ahora, la del píxel: <code>q = p</code>.</>, state: { ...initial, focus: 'p op' }, duration: 5.5 },
-    { caption: <>Rotar <code>p</code> antes de leer rota el dibujo… al revés. Cada flecha va del píxel al lugar donde lee.</>, state: { op: 'rotate', angle: 0.5, focus: 'op' }, duration: 6.5 },
+    { caption: <>Rotar <code>p</code> antes de leer rota el dibujo… al revés: rotar p un ángulo a gira el dibujo −a (con a positivo, en sentido horario). Cada flecha va del píxel al lugar donde lee.</>, state: { op: 'rotate', angle: 0.5, focus: 'op' }, duration: 8 },
     { caption: <>Una onda: cada fila se corre en x según <code>sin(p.y · 4)</code>. Las rectas se ondulan.</>, state: { op: 'wave', k: 0.15 }, duration: 6 },
     { caption: <>Con <b>ruido</b>: cada píxel lee de un lugar corrido por un fBm. El tablero se deforma como tela.</>, state: { op: 'warp', k: 0.15, focus: 'op disp' }, duration: 6.5 },
     { caption: <>Ahora el patrón es un fBm, leído sin deformar.</>, state: { op: 'none', pattern: 'marble', arrows: false, focus: 'pattern' }, duration: 4.5 },
     { caption: <>El mismo fBm leído en coordenadas corridas por otro fBm: aparecen vetas.</>, state: { op: 'warp', k: 0.8, focus: 'op' }, duration: 6 },
-    { caption: <>Y deformando lo ya deformado: mármol, humo. Es la receta de Íñigo Quílez: <code>f(p + f(p + f(p)))</code>.</>, state: { op: 'warp2' }, duration: 7 },
+    { caption: <>Y deformando lo ya deformado: mármol, humo. Es la receta de Íñigo Quílez: <code>f(p + f(p + f(p)))</code>. Cuesta: dos disp más el patrón son 20 noise por píxel.</>, state: { op: 'warp2' }, duration: 8 },
   ],
   comparisons: [
     { id: 'op', label: 'Transformación', options: [{ label: 'Nada', state: { op: 'none' } }, { label: 'Ruido', state: { op: 'warp' } }, { label: 'Ruido ×2', state: { op: 'warp2' } }] },
@@ -253,6 +366,30 @@ export default defineLesson<S>({
         { id: '4', label: '4', why: 'Eso es un solo fBm; el warping agrega varios más.' },
         { id: '8', label: '8', why: 'Eso es un solo disp. Hay dos, y además el patrón.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'Transición líquida entre imágenes',
+      body: (
+        <>
+          Las transiciones de galería que "derriten" una foto en la otra al hacer scroll son domain warping: cada imagen lee en <code>p ± disp(p)</code>, con una fuerza que es 0 al principio y al final. El progreso sale del scroll.
+        </>
+      ),
+      code: 'const { uProgress } = material.uniforms\nScrollTrigger.create({ trigger: el, scrub: true,\n  onUpdate: (self) => { uProgress.value = self.progress } })',
+      Demo: LiquidTransition,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Una imagen que se deforma con el hover',
+      body: (
+        <>
+          El efecto de imagen "líquida" bajo el cursor es el mismo warping, multiplicado por cuánto falta para llegar al cursor. Sumar el tiempo al ruido lo hace ondular aunque el mouse esté quieto.
+        </>
+      ),
+      code: 'float near = 1.0 - smoothstep(0.0, 0.7, length(p - uMouse));\nvec2 q = p + disp(p + uTime * 0.3) * 0.35 * near;\nvec3 col = texture(uImage, q * 0.5 + 0.5).rgb;',
+      Demo: HoverWarp,
     },
   ],
   video: { title: 'Domain warping', source: 'Íñigo Quílez (artículo, en inglés)', url: 'https://iquilezles.org/articles/warp/' },

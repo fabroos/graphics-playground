@@ -1,8 +1,8 @@
 'use client'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { mat3, vec2 } from '@pg/math'
-import { Arrow, Dot, Handle, Plot2D, Segment, TargetRing, Text } from '@/components/viz/plot2d'
-import { Big, Eq, PanelSection, Slider, V } from '@/components/viz/controls'
+import { Arrow, Dot, Handle, Plot2D, Polygon, Segment, TargetRing, Text } from '@/components/viz/plot2d'
+import { Big, DemoNote, Eq, PanelSection, Slider, V } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -128,6 +128,97 @@ function Panel({ state: s, set }: DemoProps<S>) {
   )
 }
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+const r2 = (x: number) => Math.round(x * 100) / 100
+/** ¿El enemigo está adelante o atrás de la nave? Se pasa a coordenadas locales (worldToLocal) y se miran los signos. */
+function ShipLocal() {
+  const [ship, setShip] = useState<[number, number]>([-1, -0.3])
+  const [ang, setAng] = useState(25)
+  const [enemy, setEnemy] = useState<[number, number]>([1.3, -1.2])
+  const f = { ...initial, o: ship, ang, su: 1, sv: 1, P: enemy }
+  const { u, v, M } = frameOf(f)
+  const L = localOf(f)
+  const hull = [[0.7, 0], [-0.45, 0.35], [-0.25, 0], [-0.45, -0.35]].map((p) => Array.from(mat3.transformPoint2([0, 0], M, p)))
+  const ahead = L[0] > 0, left = L[1] > 0
+  return (
+    <div>
+      <Plot2D view={{ x: [-4, 4], y: [-2, 2] }} width={560} height={280} axes={false} ticks={false} ariaLabel="Una nave y un enemigo, en coordenadas locales de la nave">
+        <Polygon points={[ship, [ship[0] + v[0] * 9, ship[1] + v[1] * 9], [ship[0] + v[0] * 9 + u[0] * 9, ship[1] + v[1] * 9 + u[1] * 9], [ship[0] + u[0] * 9 - v[0] * 9, ship[1] + u[1] * 9 - v[1] * 9], [ship[0] - v[0] * 9, ship[1] - v[1] * 9]]} fill={C.r} stroke="none" opacity={0.06} />
+        <Segment a={[ship[0] - v[0] * 9, ship[1] - v[1] * 9]} b={[ship[0] + v[0] * 9, ship[1] + v[1] * 9]} color={C.faint} dashed width={1} />
+        <Polygon points={hull} fill={C.ink} stroke={C.ink} opacity={0.85} />
+        <Arrow from={ship} to={[ship[0] + u[0] * 1.1, ship[1] + u[1] * 1.1]} color={C.a} label="u" />
+        <Arrow from={ship} to={[ship[0] + v[0] * 0.8, ship[1] + v[1] * 0.8]} color={C.r} label="v" />
+        <Segment a={ship} b={enemy} color={C.muted} dashed width={1.25} />
+        <Dot at={enemy} r={7} color={C.b} />
+        <Text at={enemy} dx={enemy[0] > 0 ? -14 : 14} dy={-12} anchor={enemy[0] > 0 ? 'end' : 'start'} color={C.b} weight={650}>
+          local ({fmt(L[0], 1)}, {fmt(L[1], 1)}) → {ahead ? 'adelante' : 'atrás'}, {left ? 'izquierda' : 'derecha'}
+        </Text>
+        <Text at={[-3.85, 1.7]} size={11.5} color={C.muted}>la zona verde es adelante (x local &gt; 0)</Text>
+        <Handle at={ship} color={C.ink} snap={0.05} onChange={setShip} />
+        <Handle at={enemy} color={C.b} snap={0.05} onChange={setEnemy} />
+      </Plot2D>
+      <div className="px-4 pt-2">
+        <Slider label="rumbo de la nave" value={ang} min={-180} max={180} step={1} format={(x) => `${x.toFixed(0)}°`} onChange={setAng} />
+      </div>
+      <DemoNote>girá la nave o arrastrá el enemigo · en coordenadas de la nave, x &gt; 0 es adelante e y &gt; 0 es izquierda, gire como gire</DemoNote>
+    </div>
+  )
+}
+
+/** Brillo que sigue al mouse sobre una tarjeta rotada: el mouse (pantalla) se pasa al frame de la tarjeta con la inversa. */
+function CardGlare() {
+  const W = 560, H = 260, CW = 220, CH = 140
+  const [ang, setAng] = useState(-12)
+  const [m, setM] = useState<[number, number]>([330, 100])
+  const c = Math.cos(rad(ang)), sn = Math.sin(rad(ang))
+  const o = [W / 2, H / 2]
+  // inversa de (rotar ang y llevar a o): restar o y rotar −ang
+  const dx = m[0] - o[0], dy = m[1] - o[1]
+  const lx = c * dx + sn * dy, ly = -sn * dx + c * dy
+  const inside = Math.abs(lx) < CW / 2 && Math.abs(ly) < CH / 2
+  return (
+    <div>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="block w-full touch-none select-none"
+        role="img"
+        aria-label="Una tarjeta rotada con un brillo que sigue al cursor"
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setM([((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H])
+        }}
+      >
+        <defs>
+          <radialGradient id="cb-glare">
+            <stop offset="0%" stopColor="#fff" stopOpacity={0.75} />
+            <stop offset="100%" stopColor="#fff" stopOpacity={0} />
+          </radialGradient>
+          <clipPath id="cb-card">
+            <rect x={-CW / 2} y={-CH / 2} width={CW} height={CH} rx={14} />
+          </clipPath>
+        </defs>
+        <rect width={W} height={H} fill="#fff" />
+        <g transform={`translate(${o[0]} ${o[1]}) rotate(${ang})`}>
+          <rect x={-CW / 2} y={-CH / 2} width={CW} height={CH} rx={14} fill={C.e} />
+          <g clipPath="url(#cb-card)">
+            {inside && <circle cx={r2(lx)} cy={r2(ly)} r={90} fill="url(#cb-glare)" />}
+          </g>
+          <line x1={0} y1={0} x2={50} y2={0} stroke={C.a} strokeWidth={2.5} />
+          <line x1={0} y1={0} x2={0} y2={50} stroke={C.r} strokeWidth={2.5} />
+        </g>
+        <circle cx={r2(m[0])} cy={r2(m[1])} r={4} fill={C.ink} />
+        <text x={14} y={22} fontSize={12} className="font-mono" fill={C.ink}>pantalla ({fmt(m[0], 0)}, {fmt(m[1], 0)})</text>
+        <text x={14} y={40} fontSize={12} className="font-mono" fill={C.e}>en la tarjeta ({fmt(lx, 0)}, {fmt(ly, 0)}) {inside ? '' : '· afuera'}</text>
+      </svg>
+      <div className="px-4 pt-2">
+        <Slider label="rotación de la tarjeta" value={ang} min={-45} max={45} step={1} format={(x) => `${x.toFixed(0)}°`} onChange={setAng} />
+      </div>
+      <DemoNote>mové el cursor sobre la tarjeta y rotala · el brillo se dibuja en las coordenadas de la tarjeta, así que queda debajo del cursor gire como gire</DemoNote>
+    </div>
+  )
+}
+
 const near = (a: number[], b: number[], tol: number) => Math.hypot(a[0] - b[0], a[1] - b[1]) < tol
 
 export default defineLesson<S>({
@@ -211,6 +302,28 @@ export default defineLesson<S>({
         { id: 'sub', label: 'P.x − o.x', why: 'Eso solo vale si el frame no está rotado.' },
         { id: 'cross', label: '(P − o) × u', why: 'El cruz da un perpendicular (o un área), no una proyección.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Juegos',
+      title: '¿Adelante o atrás de la nave?',
+      body: <>Para la IA no importa dónde está el enemigo en el mundo sino <b>respecto de la nave</b>. Se pasa su posición al frame de la nave: x local positiva es adelante, y positiva es a la izquierda. three.js lo hace con worldToLocal.</>,
+      code: 'const p = ship.worldToLocal(enemy.position.clone())\nif (p.x > 0) fire() // adelante, gire como gire la nave',
+      Demo: ShipLocal,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Brillo sobre una tarjeta rotada',
+      body: <>Las cards con brillo que sigue al cursor necesitan el mouse en las coordenadas de la tarjeta, no de la pantalla. Si la card está rotada o en 3D, se aplica la inversa de su transform al punto del mouse.</>,
+      code: 'const t = getComputedStyle(card).transform\nconst inv = new DOMMatrix(t).inverse()\nconst p = inv.transformPoint(new DOMPoint(dx, dy))\n// dx, dy: el mouse menos el centro de la card',
+      Demo: CardGlare,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'La cámara de three.js',
+      body: <>La cámara es un Object3D más, con su matrixWorld (dónde está y hacia dónde mira). Lo que usa el shader es la inversa: <code>camera.matrixWorldInverse</code>, la view matrix que lleva todo al frame de la cámara.</>,
+      code: 'camera.updateMatrixWorld()\nconst view = camera.matrixWorldInverse // = matrixWorld⁻¹',
     },
   ],
   video: { title: 'Change of basis', source: '3Blue1Brown · Essence of linear algebra, cap. 13', url: 'https://www.youtube.com/watch?v=P2LTAUO1TdA', youtubeId: 'P2LTAUO1TdA' },

@@ -1,9 +1,10 @@
 'use client'
 import { vec2 } from '@pg/math'
 import { Arrow, Dot, Handle, Plot2D, Segment, TargetRing, Text } from '@/components/viz/plot2d'
-import { Big, Eq, PanelSection, Slider, V } from '@/components/viz/controls'
+import { Big, DemoNote, Eq, PanelSection, Slider, V } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { Mini, MiniArrow } from '@/components/viz/mini'
+import { useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 
 type S = {
@@ -69,9 +70,14 @@ function Panel({ state: s, set }: DemoProps<S>) {
           <V c={C.b}>b</V> = ({fmt(s.b[0], 1)}, {fmt(s.b[1], 1)})
         </Eq>
         {s.sum && (
-          <Eq>
-            <V c={C.r}>a + b</V> = ({fmt(sum[0], 1)}, {fmt(sum[1], 1)})
-          </Eq>
+          <>
+            <Eq>
+              <V c={C.r}>a + b</V> = ({fmt(sum[0], 1)}, {fmt(sum[1], 1)})
+            </Eq>
+            <p className="text-[12.5px] leading-snug text-zinc-500">
+              Restar también va componente a componente: (a + b) − b = a. Por eso, si sabés a dónde querés llegar, a = destino − b.
+            </p>
+          </>
         )}
       </PanelSection>
       <PanelSection title="Escalar">
@@ -102,6 +108,88 @@ function Panel({ state: s, set }: DemoProps<S>) {
           </Big>
         </PanelSection>
       )}
+    </div>
+  )
+}
+
+/* ---------- ¿Dónde se usa? ---------- */
+
+const BOAT: [number, number] = [0.6, 0]
+
+/** Un bote con motor (v) en un río con corriente (c): por segundo avanza v + c. */
+function BoatCurrent() {
+  const [v, setV] = useState<[number, number]>([1.7, 0.7])
+  const [c, setC] = useState<[number, number]>([0.6, -1.2])
+  const sum = vec2.add([0, 0], v, c)
+  const at = (t: number, d: number[]): [number, number] => [BOAT[0] + d[0] * t, BOAT[1] + d[1] * t]
+  const tipV = at(1, v)
+  return (
+    <div>
+      <Plot2D view={{ x: [-0.4, 9.6], y: [-2.5, 2.5] }} width={560} height={280} axes={false} ticks={false} ariaLabel="Un bote con motor y corriente: la velocidad real es la suma">
+        {[1, 2, 3].map((t) => (
+          <Dot key={`n${t}`} at={at(t, v)} r={3.5} color={C.muted} hollow />
+        ))}
+        {[1, 2, 3].map((t) => (
+          <g key={`s${t}`}>
+            <Dot at={at(t, sum)} r={4.5} color={C.r} />
+            {t > 1 && <Text at={at(t, sum)} dx={8} dy={16} size={11} color={C.r}>{t} s</Text>}
+          </g>
+        ))}
+        <Arrow from={BOAT} to={at(1, sum)} color={C.r} label="v + c (1 s)" labelOffset={[10, 20]} />
+        <Arrow from={tipV} to={at(1, sum)} color={C.b} label="c" labelOffset={[8, -6]} />
+        <Arrow from={BOAT} to={tipV} color={C.a} label="v" />
+        <Dot at={BOAT} r={7} color={C.ink} />
+        <Text at={BOAT} dy={-14} anchor="middle" mono={false} color={C.muted}>bote</Text>
+        <Handle at={tipV} color={C.a} snap={0.1} onChange={(p) => setV([p[0] - BOAT[0], p[1] - BOAT[1]])} />
+        <Handle at={at(1, sum)} color={C.b} snap={0.1} onChange={(p) => setC([p[0] - tipV[0], p[1] - tipV[1]])} />
+      </Plot2D>
+      <DemoNote>
+        arrastrá las puntas de v (motor) y c (corriente) · por segundo avanza v + c = ({fmt(sum[0], 1)}, {fmt(sum[1], 1)}) · los círculos huecos: sin corriente
+      </DemoNote>
+    </div>
+  )
+}
+
+/** Parallax: cada capa se corre k·m, donde m es el vector del centro al cursor. */
+const LAYERS = [
+  { k: 0.06, color: '#e4e4e7', hills: 'M-80,170 Q40,90 160,150 T400,130 T640,150 L640,320 L-80,320 Z', label: 'fondo' },
+  { k: 0.16, color: '#a1a1aa', hills: 'M-80,200 Q60,140 200,190 T460,180 T700,200 L700,320 L-80,320 Z', label: 'medio' },
+  { k: 0.32, color: '#3f3f46', hills: 'M-80,235 Q90,190 230,230 T520,225 T760,240 L760,320 L-80,320 Z', label: 'frente' },
+]
+function Parallax() {
+  const W = 560, H = 260
+  const [m, setM] = useState<[number, number]>([150, -40])
+  const r2 = (v: number) => Math.round(v * 100) / 100
+  return (
+    <div>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="block w-full touch-none select-none"
+        role="img"
+        aria-label="Capas que se corren con el cursor, cada una por un escalar distinto"
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setM([((e.clientX - r.left) / r.width) * W - W / 2, ((e.clientY - r.top) / r.height) * H - H / 2])
+        }}
+      >
+        <rect width={W} height={H} fill="#fafafa" />
+        <circle cx={r2(420 + m[0] * 0.02)} cy={r2(60 + m[1] * 0.02)} r={26} fill={C.d} opacity={0.5} />
+        {LAYERS.map((l) => (
+          <g key={l.k} transform={`translate(${r2(-l.k * m[0])} ${r2(-l.k * m[1])})`}>
+            <path d={l.hills} fill={l.color} />
+          </g>
+        ))}
+        <line x1={W / 2} y1={H / 2} x2={r2(W / 2 + m[0])} y2={r2(H / 2 + m[1])} stroke={C.a} strokeWidth={2} strokeDasharray="5 5" />
+        <circle cx={W / 2} cy={H / 2} r={3} fill={C.a} />
+        <circle cx={r2(W / 2 + m[0])} cy={r2(H / 2 + m[1])} r={5} fill="none" stroke={C.a} strokeWidth={2} />
+        <text x={r2(W / 2 + m[0] + 10)} y={r2(H / 2 + m[1] - 8)} fill={C.a} fontSize={13} fontWeight={600} className="font-mono">m</text>
+        {LAYERS.map((l, i) => (
+          <text key={l.k} x={12} y={20 + i * 17} fontSize={11.5} className="font-mono" fill={i === 2 ? C.ink : '#71717a'}>
+            {l.label}: −{l.k}·m = ({fmt(-l.k * m[0], 0)}, {fmt(-l.k * m[1], 0)}) px
+          </text>
+        ))}
+      </svg>
+      <DemoNote>mové el cursor · m va del centro al cursor; cada capa se corre −k·m con su propio escalar k</DemoNote>
     </div>
   )
 }
@@ -149,7 +237,7 @@ export default defineLesson<S>({
     { caption: <>Cada número es un <b>componente</b>: 2 hacia la derecha, 1 hacia arriba.</>, state: { comp: true }, duration: 4.5 },
     { caption: <>Un vector no tiene posición: es un desplazamiento. La misma flecha puede estar en cualquier lugar.</>, state: { comp: false, showCopy: true, copy: [-3.5, -2.2] }, duration: 5 },
     { caption: <>Sumar es encadenar: poné la cola de b en la punta de a. <b>a + b</b> va del inicio al final.</>, state: { showCopy: false, sum: true }, duration: 5 },
-    { caption: <>Arrastrá a o b mientras mirás la suma: siempre se suma componente a componente.</>, state: { a: [2.5, -1], b: [-0.5, 2.5] }, duration: 4.5, tween: 2 },
+    { caption: <>Arrastrá a o b mientras mirás la suma: siempre se suma componente a componente. Restar también: si a + b = destino, entonces a = destino − b.</>, state: { a: [2.5, -1], b: [-0.5, 2.5] }, duration: 4.5, tween: 2 },
     { caption: <>Multiplicar por un escalar estira la flecha. Con k = 2 mide el doble…</>, state: { sum: false, scale: true, k: 2 }, duration: 4.5, tween: 1.5 },
     { caption: <>…y con k negativo da vuelta la dirección.</>, state: { k: -1 }, duration: 4, tween: 1.5 },
     { caption: <>Una <b>matriz</b> 2×2 son dos vectores puestos como columnas. WebGL las guarda columna por columna.</>, state: { scale: false, k: 1, matrix: true }, duration: 6 },
@@ -219,6 +307,27 @@ export default defineLesson<S>({
         { id: 'rev', label: '[3, 4, 1, 2]', why: 'Las columnas van en orden: a primero.' },
         { id: 'diag', label: '[1, 4, 2, 3]', why: 'No hay un orden "diagonal": se guarda columna por columna.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Juegos',
+      title: 'Un bote en un río con corriente',
+      body: <>El motor empuja al bote con una velocidad v y el río lo arrastra con otra, c. Lo que de verdad se mueve por segundo es <b>v + c</b>: el juego suma los dos vectores y después multiplica por el tiempo (un escalar).</>,
+      code: 'velocity.copy(motor).add(current) // three.js Vector2\nboat.position.addScaledVector(velocity, dt)',
+      Demo: BoatCurrent,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Parallax con el cursor',
+      body: <>El vector m va del centro de la pantalla al cursor. Cada capa se corre <b>k·m</b> con su propio escalar: el fondo con k chico, el frente con k grande. Con tres números distintos aparece la profundidad.</>,
+      Demo: Parallax,
+    },
+    {
+      tag: 'Web',
+      title: 'CSS matrix() son dos columnas',
+      body: <>En CSS, <code>matrix(a, b, c, d, tx, ty)</code> recibe la matriz columna por columna: (a, b) es hacia dónde va el eje x del elemento y (c, d) hacia dónde va el eje y. Es la misma pila de vectores de esta lección.</>,
+      code: "el.style.transform = 'matrix(1, 0.5, -0.5, 1, 0, 0)'\n// eje x → (1, 0.5), eje y → (−0.5, 1)",
     },
   ],
   video: { title: 'Vectors, what even are they?', source: '3Blue1Brown · Essence of linear algebra, cap. 1', url: 'https://www.youtube.com/watch?v=fNk_zzaMoSs', youtubeId: 'fNk_zzaMoSs' },

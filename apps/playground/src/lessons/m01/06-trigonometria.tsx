@@ -1,8 +1,9 @@
 'use client'
 import { Arc, Arrow, Dot, Handle, Plot2D, Polyline, Segment, TargetRing, Text } from '@/components/viz/plot2d'
-import { Big, Eq, PanelSection, Slider, V } from '@/components/viz/controls'
+import { Big, DemoNote, Eq, PanelSection, Slider, V } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { Mini, MiniArrow, MiniCircle } from '@/components/viz/mini'
+import { useEffect, useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 
 /** θ en grados (más fácil de animar y de leer); la matemática usa radianes. */
@@ -103,6 +104,92 @@ function Panel({ state: s, set }: DemoProps<S>) {
         <Slider label="θ" value={s.deg} min={0} max={360} step={0.5} format={(v) => `${v.toFixed(1)}°`} onChange={(deg) => set({ deg })} />
         <Slider label="radio r (polar → cartesiano)" value={s.r} min={0.3} max={1.6} step={0.01} onChange={(r) => set({ r })} />
       </PanelSection>
+    </div>
+  )
+}
+
+/* ---------- ¿Dónde se usa? ---------- */
+
+const r2 = (v: number) => Math.round(v * 100) / 100
+/** Segundos desde que se montó (0 en el render del servidor). */
+function useClock() {
+  const [t, setT] = useState(0)
+  useEffect(() => {
+    let raf = 0
+    const t0 = performance.now()
+    const loop = (now: number) => {
+      setT((now - t0) / 1000)
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [])
+  return t
+}
+
+/** Una ola de puntos: y = A·sin(ciclos·2π·x + t). */
+function DotWave() {
+  const W = 560, H = 220, N = 36
+  const t = useClock()
+  const [cycles, setCycles] = useState(1.5)
+  const [amp, setAmp] = useState(50)
+  const dots = Array.from({ length: N }, (_, i) => {
+    const u = i / (N - 1)
+    const ph = cycles * 2 * Math.PI * u - t * 2.5
+    return { x: r2(20 + u * (W - 40)), y: r2(H / 2 - amp * Math.sin(ph)), c: Math.cos(ph) }
+  })
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full select-none" role="img" aria-label="Una fila de puntos que forma una onda seno">
+        <rect width={W} height={H} fill="#fff" />
+        <line x1={20} x2={W - 20} y1={H / 2} y2={H / 2} stroke={C.faint} />
+        {dots.map((d, i) => (
+          <g key={i}>
+            <line x1={d.x} x2={d.x} y1={H / 2} y2={d.y} stroke={C.faint} />
+            <circle cx={d.x} cy={d.y} r={r2(4 + 2.5 * d.c)} fill={C.b} opacity={r2(0.55 + 0.45 * d.c)} />
+          </g>
+        ))}
+        <text x={14} y={20} fontSize={12.5} className="font-mono" fill={C.b}>
+          y = {fmt(amp, 0)}·sin({fmt(cycles, 1)}·2π·x − 2.5·t)
+        </text>
+      </svg>
+      <div className="grid grid-cols-2 gap-4 px-4 pt-2">
+        <Slider label="ciclos" value={cycles} min={0.5} max={4} step={0.1} color={C.b} format={(v) => fmt(v, 1)} onChange={setCycles} />
+        <Slider label="amplitud" value={amp} min={0} max={90} step={1} color={C.b} format={(v) => `${v.toFixed(0)} px`} onChange={setAmp} />
+      </div>
+      <DemoNote>tocá ciclos y amplitud · la altura de cada punto es un sin; su tamaño, el cos del mismo ángulo (otra onda, corrida un cuarto de vuelta)</DemoNote>
+    </div>
+  )
+}
+
+/** Órbitas anidadas: (r·cos θ, r·sin θ) alrededor del sol y, encima, la luna alrededor del planeta. */
+function Orbits() {
+  const t = useClock()
+  const [R, setR] = useState(1.5)
+  const [speed, setSpeed] = useState(0.8)
+  const th = t * speed + 0.6
+  const planet = [R * Math.cos(th), R * Math.sin(th)]
+  const moon = [planet[0] + 0.42 * Math.cos(th * 5), planet[1] + 0.42 * Math.sin(th * 5)]
+  const ring = (c: number[], r: number) => Array.from({ length: 65 }, (_, i) => [c[0] + r * Math.cos((i / 64) * 2 * Math.PI), c[1] + r * Math.sin((i / 64) * 2 * Math.PI)])
+  return (
+    <div>
+      <Plot2D view={{ x: [-4, 4], y: [-2, 2] }} width={560} height={280} axes={false} ticks={false} grid={false} ariaLabel="Un planeta en órbita con su luna">
+        <Polyline points={ring([0, 0], R)} color={C.faint} width={1.25} />
+        <Polyline points={ring(planet, 0.42)} color={C.faint} width={1} />
+        <Segment a={[0, 0]} b={[planet[0], 0]} color={C.a} width={3} />
+        <Segment a={[planet[0], 0]} b={planet} color={C.b} width={3} />
+        <Dot at={[0, 0]} r={13} color={C.d} />
+        <Dot at={planet} r={8} color={C.ink} />
+        <Dot at={moon} r={4} color={C.muted} />
+        <Text at={[-3.85, 1.65]} size={12.5}>
+          planeta = ({fmt(R, 1)}·cos θ, {fmt(R, 1)}·sin θ) = ({fmt(planet[0])}, {fmt(planet[1])})
+        </Text>
+      </Plot2D>
+      <div className="grid grid-cols-2 gap-4 px-4 pt-2">
+        <Slider label="radio r" value={R} min={0.6} max={1.9} step={0.05} onChange={setR} />
+        <Slider label="velocidad (rad/s)" value={speed} min={0} max={3} step={0.05} onChange={setSpeed} />
+      </div>
+      <DemoNote>cambiá el radio y la velocidad · θ = velocidad · t; la luna repite la misma cuenta, sumada a la posición del planeta</DemoNote>
     </div>
   )
 }
@@ -225,6 +312,28 @@ export default defineLesson<S>({
         { id: 'sin0', label: 'Porque sin θ → 0', why: 'A 90° el seno vale 1, no 0.' },
         { id: 'deg', label: 'Porque está en grados', why: 'Pasa igual en radianes, a π/2.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Creative dev',
+      title: 'Una ola de puntos',
+      body: <>Textos que ondulan, grillas de partículas que respiran, el borde de un blob en un hero: a cada punto se le suma <code>sin(frecuencia·x − t)</code>. La x decide la fase, el tiempo la corre y la amplitud dice cuánto sube.</>,
+      code: 'float y = amp * sin(freq * uv.x * 6.2832 - uTime * 2.5);',
+      Demo: DotWave,
+    },
+    {
+      tag: 'Juegos',
+      title: 'Órbitas y satélites',
+      body: <>Un planeta que gira, un escudo que orbita al jugador, enemigos en círculo: posición = centro + (r·cos θ, r·sin θ), con θ creciendo con el tiempo. Anidar órbitas es sumar otra cuenta igual.</>,
+      code: 'const a = clock.getElapsedTime() * speed // radianes\nmoon.position.set(Math.cos(a) * r, 0, Math.sin(a) * r)',
+      Demo: Orbits,
+    },
+    {
+      tag: 'Web',
+      title: 'Loader de tres puntos',
+      body: <>Los tres puntitos de "escribiendo…" son el mismo sin con la fase corrida: cada punto usa <code>t − i·0.6</code>, así que sube un poco después que el anterior.</>,
+      code: 'const y = -8 * Math.abs(Math.sin(t * 4 - i * 0.6)) // punto i\ndot.style.transform = `translateY(${y}px)`',
     },
   ],
   video: { title: 'Spherical coordinates and trigonometric functions', source: 'Scratchapixel', url: 'https://www.scratchapixel.com/lessons/mathematics-physics-for-computer-graphics/geometry/spherical-coordinates-and-trigonometric-functions.html' },

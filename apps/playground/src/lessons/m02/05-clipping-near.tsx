@@ -1,9 +1,9 @@
 'use client'
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { mat4, vec4 } from '@pg/math'
 import { clipPolygon, type ClipVertex } from '@pg/gl/soft'
 import { Dot, Handle, Plot2D, Polygon, Segment, Text, usePlot } from '@/components/viz/plot2d'
-import { Eq, PanelSection, Segmented, Slider } from '@/components/viz/controls'
+import { DemoNote, Eq, PanelSection, Segmented, Slider } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { cn } from '@/lib/cn'
 import { defineLesson, type DemoProps } from '../types'
@@ -153,6 +153,64 @@ function Panel({ state: s, set }: DemoProps<S>) {
 
 const nBefore = (s: S) => [s.a, s.b, s.c].filter((v) => v[1] > -s.near).length
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+const TAN = Math.tan((70 * Math.PI) / 360)
+const WALL: [number, number][] = [[-3.6, 0.75], [3.6, 1.75]]
+const BACK: [number, number][] = [[-4.2, 2.3], [4.2, 2.3]]
+const COLS = 56
+/** Distancia hacia adelante (en y) donde el rayo de la cámara toca el segmento, o null. */
+function hit(cam: number[], dx: number, seg: [number, number][]) {
+  const [a, b] = seg
+  const ex = b[0] - a[0], ey = b[1] - a[1]
+  const den = dx * ey - ex
+  if (Math.abs(den) < 1e-9) return null
+  const t = ((a[0] - cam[0]) * ey - (a[1] - cam[1]) * ex) / den
+  const u = ((a[0] - cam[0]) - (a[1] - cam[1]) * dx) / den
+  return t > 0 && u >= 0 && u <= 1 ? t : null
+}
+
+/** Una cámara en primera persona contra una pared: lo que queda antes del near se recorta. */
+function WallClip() {
+  const [cam, setCam] = useState<[number, number]>([0.3, 0.92])
+  const [near, setNear] = useState(0.35)
+  const cols = Array.from({ length: COLS }, (_, i) => {
+    const dx = (((i + 0.5) / COLS) * 2 - 1) * TAN
+    const tw = hit(cam, dx, WALL), tb = hit(cam, dx, BACK)
+    if (tw !== null && tw >= near) return { c: C.a, t: tw, kind: 'pared' }
+    if (tb !== null && tb >= near) return { c: C.b, t: tb, kind: 'atrás', clipped: tw !== null }
+    return { c: '#e4e4e7', t: 4, kind: 'nada' }
+  })
+  const holes = cols.filter((c) => c.clipped).length
+  const L = 3.2
+  return (
+    <div>
+      <Plot2D view={{ x: [-3.2, 3.2], y: [0.45, 2.5] }} width={560} height={180} grid={false} axes={false} ariaLabel="Vista desde arriba de una cámara pegada a una pared">
+        <Segment a={BACK[0]} b={BACK[1]} color={C.b} width={4} />
+        <Text at={[3.1, 2.3]} anchor="end" dy={16} size={11} color={C.b} mono={false}>la habitación de al lado</Text>
+        <Polygon points={[cam, [cam[0] - L * TAN, cam[1] + L], [cam[0] + L * TAN, cam[1] + L]]} fill="rgba(62,99,221,0.06)" stroke="#a5b4fc" width={1} />
+        <Polygon points={[cam, [cam[0] - near * TAN, cam[1] + near], [cam[0] + near * TAN, cam[1] + near]]} fill="rgba(217,130,43,0.25)" stroke="none" width={0} />
+        <Segment a={[cam[0] - near * TAN, cam[1] + near]} b={[cam[0] + near * TAN, cam[1] + near]} color={C.d} width={2} />
+        <Segment a={WALL[0]} b={WALL[1]} color={C.a} width={4} />
+        <Text at={[-3.1, 0.75 + (0.1 / 7.2) * 1]} dy={-10} size={11} color={C.a} mono={false}>pared</Text>
+        <Handle at={cam} color={C.ink} r={6} snap={0.02} onChange={(p) => setCam([Math.max(-3, Math.min(3, p[0])), Math.max(0.5, Math.min(1.6, p[1]))])} />
+      </Plot2D>
+      <svg viewBox="0 0 560 72" className="block w-full" role="img" aria-label="Lo que ve la cámara">
+        {cols.map((c, i) => (
+          <rect key={i} x={i * 10} y={14} width={10} height={56} shapeRendering="crispEdges" fill={c.c} fillOpacity={c.kind === 'nada' ? 1 : Math.max(0.35, 1 - c.t * 0.22)} />
+        ))}
+        <text x={6} y={10} fontSize={10.5} fill="#52525b" fontFamily="var(--font-mono)">
+          lo que ve la cámara{holes ? ` · ${holes} columnas atraviesan la pared` : ''}
+        </text>
+      </svg>
+      <div className="px-4 pt-2">
+        <Slider label={<span style={{ color: C.d }}>near</span>} value={near} min={0.05} max={1} step={0.01} color={C.d} onChange={setNear} />
+      </div>
+      <DemoNote>arrastrá la cámara hacia la pared · lo que queda dentro de la zona naranja (antes del near) se recorta y aparece lo de atrás</DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm02.05',
   module: 'm02',
@@ -173,9 +231,10 @@ export default defineLesson<S>({
     { caption: <>Llevemos C hacia la cámara. Mirá su w…</>, state: { c: [0.3, -0.6] }, duration: 4, tween: 3 },
     { caption: <>Cuando w se acerca a 0, x/w y y/w <b>explotan</b>: el vértice sale disparado de la pantalla.</>, state: { c: [0.3, -0.08] }, duration: 4, tween: 2.5 },
     { caption: <>Y detrás de la cámara (w &lt; 0) la división <b>invierte</b> el vértice: el triángulo se rompe.</>, state: { c: [0.3, 1.4] }, duration: 5, tween: 2 },
-    { caption: <>La GPU recorta en <b>clip space</b>, contra el plano near, antes de dividir. Aparecen dos vértices nuevos (naranja).</>, state: { clip: true }, duration: 5.5 },
+    { caption: <>La GPU recorta en <b>clip space</b>, contra el plano near, antes de dividir. C, el único vértice del lado de la cámara, se cambia por <b>dos vértices nuevos</b> (naranja) sobre el plano: el triángulo pasa a ser un cuadrilátero (4 vértices, 2 triángulos).</>, state: { clip: true }, duration: 6.5 },
     { caption: <>Ahora no importa dónde esté C: lo que queda siempre tiene w &gt; 0 y se proyecta bien.</>, state: { c: [-1.2, 0.8] }, duration: 4.5, tween: 2.5 },
-    { caption: <>Si alejamos el plano near, recorta más: lo que está muy cerca desaparece. Por eso near se elige chico, pero nunca 0.</>, state: { near: 2.2 }, duration: 5, tween: 2.5 },
+    { caption: <>¿Y si quedan <b>dos</b> vértices del lado de la cámara? Cada uno se pierde, pero los dos bordes que cruzan el plano dan solo dos puntos nuevos: queda un triángulo más chico (3 vértices).</>, state: { b: [1.2, 0.6], c: [-0.4, 1] }, duration: 6, tween: 2.5 },
+    { caption: <>Si alejamos el plano near, recorta más: lo que está muy cerca desaparece. Por eso near se elige chico, pero nunca 0.</>, state: { near: 2.2, b: initial.b, c: [-1.2, 0.8] }, duration: 5, tween: 2.5 },
   ],
   comparisons: [
     { id: 'clip', label: 'Rompelo', options: [{ label: 'Recortar', state: { clip: true } }, { label: 'Dividir directo', state: { clip: false } }] },
@@ -243,6 +302,39 @@ export default defineLesson<S>({
         { id: 'one', label: 'Siempre vale 1', why: 'Eso pasa en una proyección ortográfica (sin perspectiva: lo lejano no se achica).' },
         { id: 'fov', label: 'El ángulo de visión', why: 'El fov está en la matriz, no en cada vértice.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Juegos',
+      title: 'La cámara que atraviesa la pared',
+      body: (
+        <>
+          En un juego en tercera persona, si la cámara queda pegada a una pared, la parte de la pared que cae antes del plano near se recorta y se ve lo que hay del otro lado. Se evita empujando la cámara hacia el jugador cuando un rayo choca algo, o achicando near.
+        </>
+      ),
+      code: 'raycaster.set(player.position, toCamera) // toCamera normalizado\nconst hit = raycaster.intersectObjects(walls)[0]\nif (hit) camera.position.copy(hit.point)',
+      Demo: WallClip,
+    },
+    {
+      tag: 'Web',
+      title: 'near y far en un visor de producto',
+      body: (
+        <>
+          Con OrbitControls, si el usuario acerca la cámara más que <code>near</code>, el modelo se corta. Se limita el zoom y se elige near lo más grande posible: bajarlo a 0.0001 gasta la precisión del depth buffer y aparece z-fighting en lo lejano.
+        </>
+      ),
+      code: '// fov, aspecto, near, far\nconst camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 100)\ncontrols.minDistance = 1.5 // no acercarse más que esto',
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Atravesar un logo con el scroll',
+      body: (
+        <>
+          Una cámara que vuela a través de un logo 3D mientras scrolleás: al cruzarlo, el plano near lo va cortando y por un instante se ve el interior hueco. Se disimula bajando su opacidad justo antes de que la cámara llegue.
+        </>
+      ),
+      code: "gsap.to(camera.position, {\n  z: -2,\n  scrollTrigger: { trigger: '#hero', scrub: true },\n})",
     },
   ],
   video: { title: 'A trip through the Graphics Pipeline 2011, parte 5: clipping, proyección y viewport', source: 'Fabian Giesen (artículo)', url: 'https://fgiesen.wordpress.com/2011/07/05/a-trip-through-the-graphics-pipeline-2011-part-5/' },

@@ -79,6 +79,20 @@ export interface VideoRef {
   start?: number
 }
 
+/** Dónde se usa el concepto de verdad: un juego, un sitio, una pieza de creative dev. */
+export interface UseCase {
+  /** Contexto del ejemplo. */
+  tag: 'Juegos' | 'Web' | 'Creative dev' | 'Motores 3D'
+  /** Corto y concreto: "El enemigo más cercano". */
+  title: string
+  /** Dos o tres líneas: el problema y qué hace el concepto ahí. */
+  body: ReactNode
+  /** Opcional: las 1–4 líneas que se escriben de verdad (JS, three.js o GLSL). */
+  code?: string
+  /** Opcional: una demo chiquita e interactiva, autónoma (maneja su propio estado). */
+  Demo?: ComponentType
+}
+
 export interface Lesson<S extends Plain = Plain> {
   id: string
   module: string
@@ -95,6 +109,8 @@ export interface Lesson<S extends Plain = Plain> {
   comparisons?: Comparison<S>[]
   challenges: Challenge<S>[]
   questions: Question[]
+  /** "¿Dónde se usa?": 2–3 casos reales, al menos uno con demo. */
+  uses: UseCase[]
   video: VideoRef
   links?: Array<{ label: string; url: string }>
 }

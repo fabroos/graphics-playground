@@ -1,8 +1,10 @@
 'use client'
-import { vec3 } from '@pg/math'
+import { vec2, vec3 } from '@pg/math'
 import { Arrow3, Label3, Line3, Poly3, Scene3D } from '@/components/viz/scene3d'
-import { Big, Eq, PanelSection, Slider, V } from '@/components/viz/controls'
+import { Big, DemoNote, Eq, PanelSection, Slider, V } from '@/components/viz/controls'
+import { Arrow, Dot, Handle, Plot2D, Polygon, Segment, Text } from '@/components/viz/plot2d'
 import { C, fmt, fmtDeg, fp } from '@/components/viz/colors'
+import { useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 
 type S = { aAng: number; bAng: number; aLen: number; bLen: number; lift: number; para: boolean; cross: boolean; swap: boolean; yaw: number; pitch: number; tri: boolean }
@@ -51,6 +53,14 @@ function Panel({ state: s, set }: DemoProps<S>) {
         <Eq>
           |a × b| = {fmt(vec3.length(c))} = |a||b| sin {fmtDeg(vec3.angle(a, b))}
         </Eq>
+        <p className="text-[12.5px] leading-snug text-zinc-500">
+          sin θ es un número que depende solo del ángulo: 0 a 0° y a 180° (paralelos), 1 a 90°. |b| sin θ es la altura del paralelogramo, así que área = base × altura = |a|·|b| sin θ. Lo vemos a fondo en la lección de trigonometría.
+        </p>
+        {s.tri && (
+          <Eq>
+            triángulo = |a × b| / 2 = {fmt(vec3.length(c) / 2)}
+          </Eq>
+        )}
       </PanelSection>
       <PanelSection title="Controles">
         <Slider label={<V c={C.a}>dirección de a</V>} value={s.aAng} min={-180} max={180} step={1} color={C.a} format={(v) => `${v.toFixed(0)}°`} onChange={(aAng) => set({ aAng })} />
@@ -59,6 +69,78 @@ function Panel({ state: s, set }: DemoProps<S>) {
         <Slider label={<V c={C.b}>largo de b</V>} value={s.bLen} min={0.2} max={3} step={0.05} color={C.b} onChange={(bLen) => set({ bLen })} />
       </PanelSection>
       <p className="text-[12px] text-zinc-400">Arrastrá el fondo para orbitar la cámara.</p>
+    </div>
+  )
+}
+
+/* ---------- ¿Dónde se usa? ---------- */
+
+/** La z de (a, 0) × (b, 0): el producto cruz de dos vectores del plano. Positiva si b queda a la izquierda de a. */
+const cross2 = (a: number[], b: number[]) => a[0] * b[1] - a[1] * b[0]
+
+const CAR: [number, number] = [-1.6, -0.6]
+/** ¿Doblo a la izquierda o a la derecha? El signo de la z de f × t. */
+function SteerDemo() {
+  const [f, setF] = useState<[number, number]>([0.87, 0.5])
+  const [goal, setGoal] = useState<[number, number]>([1.6, -1.1])
+  const t = [goal[0] - CAR[0], goal[1] - CAR[1]]
+  const z = cross2(f, t)
+  const side = Math.abs(z) < 0.05 ? 'derecho' : z > 0 ? 'izquierda' : 'derecha'
+  const perp = [-f[1], f[0]]
+  const L = 12
+  const left = [[CAR[0] - f[0] * L, CAR[1] - f[1] * L], [CAR[0] + f[0] * L, CAR[1] + f[1] * L], [CAR[0] + f[0] * L + perp[0] * L, CAR[1] + f[1] * L + perp[1] * L], [CAR[0] - f[0] * L + perp[0] * L, CAR[1] - f[1] * L + perp[1] * L]]
+  const body = [[-0.32, -0.18], [0.32, -0.18], [0.42, 0], [0.32, 0.18], [-0.32, 0.18]].map(([u, v]) => [CAR[0] + f[0] * u + perp[0] * v, CAR[1] + f[1] * u + perp[1] * v])
+  return (
+    <div>
+      <Plot2D view={{ x: [-4, 4], y: [-2, 2] }} width={560} height={280} axes={false} ticks={false} ariaLabel="Un auto decide si doblar a la izquierda o a la derecha">
+        <Polygon points={left} fill={C.b} stroke="none" opacity={0.07} />
+        <Segment a={[CAR[0] - f[0] * L, CAR[1] - f[1] * L]} b={[CAR[0] + f[0] * L, CAR[1] + f[1] * L]} color={C.faint} width={1} dashed />
+        <Segment a={CAR} b={goal} color={C.r} dashed width={1.5} />
+        <Polygon points={body} fill={C.ink} stroke={C.ink} width={1} />
+        <Arrow from={CAR} to={[CAR[0] + f[0] * 1.3, CAR[1] + f[1] * 1.3]} color={C.a} label="f" />
+        <Dot at={goal} r={7} color={C.r} />
+        <Text at={goal} dx={12} dy={-10} color={C.r} mono={false}>meta</Text>
+        <Text at={[-3.85, 1.65]} size={13} weight={650} color={z > 0 ? C.b : z < 0 ? C.a : C.ink}>
+          z de f × t = {fmt(z)} → {side === 'derecho' ? 'seguí derecho' : `doblá a la ${side}`}
+        </Text>
+        <Handle at={[CAR[0] + f[0] * 1.3, CAR[1] + f[1] * 1.3]} color={C.a} onChange={(q) => setF(vec2.normalize([0, 0], [q[0] - CAR[0], q[1] - CAR[1]]) as [number, number])} />
+        <Handle at={goal} color={C.r} snap={0.05} onChange={setGoal} />
+      </Plot2D>
+      <DemoNote>arrastrá la meta y la trompa del auto (f) · t va del auto a la meta · z &gt; 0: la meta está en la zona azul, a la izquierda</DemoNote>
+    </div>
+  )
+}
+
+/** Cara de frente o de espaldas: el signo de la z de (B − A) × (C − A). */
+function WindingDemo() {
+  const [P, setP] = useState<[number, number][]>([[-1.6, -1.55], [1.5, -1.2], [0.1, 1.05]])
+  const [A, B, Cc] = P
+  const z = cross2([B[0] - A[0], B[1] - A[1]], [Cc[0] - A[0], Cc[1] - A[1]])
+  const front = z > 0
+  const g = [(A[0] + B[0] + Cc[0]) / 3, (A[1] + B[1] + Cc[1]) / 3]
+  const mid = (p: number[], q: number[]) => [p[0] + (q[0] - p[0]) * 0.62, p[1] + (q[1] - p[1]) * 0.62]
+  const set = (i: number) => (q: [number, number]) => setP(P.map((p, j) => (j === i ? q : p)))
+  return (
+    <div>
+      <Plot2D view={{ x: [-4, 4], y: [-2, 2] }} width={560} height={280} axes={false} ticks={false} ariaLabel="Un triángulo de frente o de espaldas según el orden de sus vértices">
+        <Polygon points={P} fill={front ? C.r : C.a} stroke={front ? C.r : C.a} opacity={front ? 0.35 : 0.18} dashed={!front} />
+        {[[A, B], [B, Cc], [Cc, A]].map(([p, q], i) => (
+          <Arrow key={i} from={p} to={mid(p, q)} color={front ? C.r : C.a} width={2} />
+        ))}
+        <Text at={g} anchor="middle" dy={5} weight={650} color={front ? C.r : C.a}>
+          {front ? 'frente' : 'espalda'}
+        </Text>
+        {(['A', 'B', 'C'] as const).map((n, i) => (
+          <Text key={n} at={P[i]} dx={12} dy={-10} weight={650}>{n}</Text>
+        ))}
+        <Text at={[-3.85, 1.65]} size={13} weight={650} color={front ? C.r : C.a}>
+          z de (B − A) × (C − A) = {fmt(z)} → {front ? 'antihorario: se dibuja' : 'horario: se descarta'}
+        </Text>
+        {P.map((p, i) => (
+          <Handle key={i} at={p} color={C.ink} snap={0.05} onChange={set(i)} />
+        ))}
+      </Plot2D>
+      <DemoNote>arrastrá C al otro lado de la arista AB · el orden A → B → C pasa a horario, la z cambia de signo y la cara se descarta</DemoNote>
     </div>
   )
 }
@@ -90,7 +172,7 @@ export default defineLesson<S>({
     { caption: <>…y si son paralelos, el área es 0: <b>a × b = (0, 0, 0)</b>.</>, state: { bAng: 0 }, duration: 4, tween: 1.5 },
     { caption: <>A 90° el área es máxima: <code>|a|·|b|</code>.</>, state: { bAng: 90 }, duration: 4, tween: 2 },
     { caption: <>El orden importa: <b>b × a = −(a × b)</b>. Mano derecha: dedos de a hacia b, el pulgar marca el sentido.</>, state: { swap: true }, duration: 5.5 },
-    { caption: <>Con tres vértices de un triángulo, (B − A) × (C − A) da su <b>normal</b>. Si el orden es antihorario, apunta "hacia afuera": así decide la GPU qué caras descartar.</>, state: { swap: false, tri: true, bAng: 60, yaw: 0.3, pitch: 0.9 }, duration: 7 },
+    { caption: <>Con tres vértices de un triángulo, (B − A) × (C − A) da su <b>normal</b>, y su área es |a × b| / 2: medio paralelogramo. Si el orden es antihorario, apunta "hacia afuera": así decide la GPU qué caras descartar.</>, state: { swap: false, tri: true, bAng: 60, yaw: 0.3, pitch: 0.9 }, duration: 7 },
   ],
   comparisons: [
     { id: 'order', label: 'Orden', options: [{ label: 'a × b', state: { swap: false } }, { label: 'b × a', state: { swap: true }, note: 'Mismo largo, sentido opuesto: el producto cruz es anticonmutativo.' }] },
@@ -170,6 +252,28 @@ export default defineLesson<S>({
         { id: '16', label: '16', why: 'Es la mitad, no el doble.' },
         { id: '64', label: '64', why: 'No hay que elevar al cuadrado.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Juegos',
+      title: '¿Doblo a la izquierda o a la derecha?',
+      body: <>La IA de un auto tiene su dirección f y el vector t hacia la meta. Con los dos en el piso, la z de f × t es fx·ty − fy·tx: positiva si la meta queda a la izquierda, negativa a la derecha, cero si está justo adelante.</>,
+      code: 'const z = f.x * t.y - f.y * t.x\nsteer = Math.sign(z) // +1 izquierda, −1 derecha',
+      Demo: SteerDemo,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'Cara de frente o de espaldas',
+      body: <>La GPU mira el orden de los tres vértices en pantalla: el signo de (B − A) × (C − A) dice si giran antihorario (la cara te mira) u horario (te da la espalda). Las de espaldas se descartan sin pintarlas: la mitad de una esfera, gratis.</>,
+      code: 'material.side = THREE.FrontSide // el default: descarta la espalda',
+      Demo: WindingDemo,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Normales para un look low-poly',
+      body: <>Para que un terreno o un objeto facetado se ilumine, cada triángulo necesita su normal: el producto cruz de dos aristas, normalizado. three.js lo hace por vos en computeVertexNormals, pero adentro es esto.</>,
+      code: 'const n = new THREE.Vector3()\n  .crossVectors(b.clone().sub(a), c.clone().sub(a))\n  .normalize()',
     },
   ],
   video: { title: 'Cross products', source: '3Blue1Brown · Essence of linear algebra, cap. 10', url: 'https://www.youtube.com/watch?v=eu6i7WJeinw', youtubeId: 'eu6i7WJeinw' },

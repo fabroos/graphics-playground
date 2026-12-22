@@ -1,7 +1,8 @@
 'use client'
+import { useState } from 'react'
 import { createFramebuffer, drawTriangles, type ClipVertex, type Framebuffer } from '@pg/gl/soft'
 import { FramebufferCanvas } from '@/components/viz/pixels'
-import { Eq, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, Eq, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -278,6 +279,90 @@ const testScore = (s: S) => {
   return (failM ? 0.5 : 0) + (passB ? 0.5 : 0.5 * Math.max(0, Math.min(1, 1 - (b - s.maxBad / 100) / b0)) * 0.8)
 }
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+/** Una página web chiquita (96×64), en el mismo formato que los frames: RGB, fila 0 abajo. */
+type Page = { btnY: number; titleX: number; noise: number }
+const REF_PAGE: Page = { btnY: 31, titleX: 8, noise: 0 }
+const CASES = [
+  { id: 'browser', name: 'Otro navegador', note: 'redondeo ±3/255', page: { ...REF_PAGE, noise: 3 } },
+  { id: 'font', name: 'La fuente cargó distinta', note: 'título 1 px a la derecha', page: { ...REF_PAGE, titleX: 9 } },
+  { id: 'bug', name: 'Bug: el botón se corrió', note: 'botón 7 px más abajo', page: { ...REF_PAGE, btnY: 38 } },
+] as const
+function renderPage(p: Page): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(FW * FH * 3)
+  const roundRect = (x: number, y: number, x0: number, y0: number, x1: number, y1: number, r: number) => {
+    const cx = Math.max(x0 + r, Math.min(x1 - r, x)), cy = Math.max(y0 + r, Math.min(y1 - r, y))
+    return Math.hypot(x - cx, y - cy) <= r && x >= x0 && x <= x1 && y >= y0 && y <= y1
+  }
+  for (let y = 0; y < FH; y++)
+    for (let x = 0; x < FW; x++) {
+      let c = [250, 250, 249]
+      if (y < 7) c = [24, 24, 27]
+      else if (y >= 13 && y < 17 && x >= p.titleX && x < p.titleX + 42) c = [39, 39, 42]
+      else if (y >= 20 && y < 22 && x >= p.titleX && x < p.titleX + 32) c = [161, 161, 170]
+      else if (x >= 56 && x < 88 && y >= 12 && y < 46) {
+        const t = (x - 56 + y - 12) / 66
+        c = [142 + 75 * t, 78 + 52 * t, 198 - 155 * t]
+      } else if (y === 55 && x >= 8 && x < 88) c = [228, 228, 231]
+      // el botón, con bordes suavizados (4×4 muestras por píxel)
+      let cov = 0
+      for (let k = 0; k < 16; k++) if (roundRect(x + ((k % 4) + 0.5) / 4, y + (Math.floor(k / 4) + 0.5) / 4, 8, p.btnY, 32, p.btnY + 8, 2.5)) cov++
+      if (cov) c = c.map((v, j) => v + ([62, 99, 221][j] - v) * (cov / 16))
+      const i = ((FH - 1 - y) * FW + x) * 3
+      for (let j = 0; j < 3; j++) {
+        const n = p.noise && (c[0] < 245 || c[2] < 245) ? (hash(i + j) % (2 * p.noise + 1)) - p.noise : 0
+        out[i + j] = Math.round(c[j]) + n
+      }
+    }
+  return out
+}
+const REF_PX = renderPage(REF_PAGE)
+const CASE_PX = CASES.map((c) => renderPage(c.page))
+const CASE_DIFF = CASE_PX.map((px) => pixelDiff(px, REF_PX))
+
+/** Un test de regresión visual con threshold y máximo de píxeles distintos, como toHaveScreenshot. */
+function ScreenshotTest() {
+  const [sel, setSel] = useState(0)
+  const [tol, setTol] = useState(2)
+  const [maxPct, setMaxPct] = useState(0.5)
+  const verdict = (k: number) => {
+    const bad = badFraction(CASE_DIFF[k], tol)
+    return { bad, pass: bad <= maxPct / 100 + 1e-9 }
+  }
+  const ok = verdict(0).pass && verdict(1).pass && !verdict(2).pass
+  return (
+    <div>
+    <div className="space-y-3 px-4 pt-3">
+      <div className="grid grid-cols-3 gap-3">
+        <Frame label="Referencia" sub="la golden image" px={REF_PX} />
+        <Frame label="Captura" sub={CASES[sel].note} px={CASE_PX[sel]} />
+        <Frame label="Diferencia" sub={`threshold ${tol}/255`} fb={diffFb(CASE_DIFF[sel], REF_PX, tol)} />
+      </div>
+      <div className="grid gap-1">
+        {CASES.map((c, k) => {
+          const v = verdict(k)
+          return (
+            <button key={c.id} type="button" onClick={() => setSel(k)} className={`flex items-center gap-3 rounded-lg px-2.5 py-1 text-left text-[12.5px] ring-1 ring-inset ${k === sel ? 'bg-white ring-zinc-300' : 'ring-transparent hover:bg-white/70'}`}>
+              <span className={`w-14 rounded px-1.5 py-0.5 text-center text-[11px] font-semibold ${v.pass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>{v.pass ? 'PASA' : 'FALLA'}</span>
+              <span className="flex-1 font-medium text-zinc-800">{c.name}</span>
+              <span className="font-mono text-[11.5px] text-zinc-500">{fmt(v.bad * 100, 2)}% distintos</span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <Slider label="threshold por canal" value={tol} min={0} max={24} step={1} format={(v) => `${v}/255`} onChange={setTol} />
+        <Slider label="máximo de píxeles distintos" value={maxPct} min={0} max={6} step={0.1} format={(v) => `${fmt(v, 1)}%`} onChange={setMaxPct} />
+      </div>
+    </div>
+      <DemoNote>
+        {ok ? 'calibrado: el ruido pasa y el bug falla' : 'ajustá los dos sliders hasta que las capturas con ruido pasen y el bug falle'} · tocá cada fila para ver su diferencia
+      </DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm02.11',
   module: 'm02',
@@ -302,6 +387,7 @@ export default defineLesson<S>({
     { caption: <>Una tolerancia de <b>3/255</b> por canal perdona el redondeo… pero no los bordes: ahí el píxel cambia de color entero.</>, state: { tol: 3 }, duration: 5.5 },
     { caption: <>Por eso además se permite un <b>porcentaje chico</b> de píxeles distintos. Con 3/255 y 1 %, la otra GPU pasa (le difiere un 0.7 %).</>, state: { maxBad: 1 }, duration: 5.5 },
     { caption: <>Y un bug de verdad sigue fallando por mucho. Los tests de este mismo sitio comparan GPU contra su gemelo en TypeScript así: <b>≤ 1 %</b> de píxeles con más de <b>3/255</b>.</>, state: { src: 'mine', depth: false, order: 'f2b' }, duration: 6.5 },
+    { caption: <>Pero si aflojamos de más (<b>24/255</b> y <b>10 %</b>), ese mismo bug <b>pasa</b>: ocupa solo el 6 % del frame. El umbral tiene que quedar por encima del ruido entre GPUs (0.7 %) y muy por debajo del bug más chico que te importe.</>, state: { tol: 24, maxBad: 10 }, duration: 7 },
   ],
   comparisons: [
     { id: 'src', label: 'Quién renderiza', options: [{ label: 'Tu frame', state: { src: 'mine' } }, { label: 'Otra GPU', state: { src: 'gpuB' } }] },
@@ -385,12 +471,45 @@ export default defineLesson<S>({
     {
       id: 'lax',
       prompt: '¿Qué pasa si el test permite un 10 % de píxeles distintos?',
-      step: 8,
+      step: 9,
       options: [
         { id: 'misses', label: 'Pasan bugs reales: un triángulo que falta o tapa mal puede ocupar menos del 10 % del frame', correct: true, why: 'El umbral tiene que estar por encima del ruido entre GPUs pero muy por debajo de cualquier error visible.' },
         { id: 'better', label: 'Es mejor: el test nunca falla por casualidad', why: 'Un test que nunca falla tampoco detecta nada.' },
         { id: 'same', label: 'Nada: con tolerancia por canal ya se detectan todos los errores', why: 'La tolerancia por canal decide qué píxel cuenta como distinto; el porcentaje decide cuántos se aceptan. Si ese número es alto, pasan errores.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'Tests de regresión visual de un sitio',
+      body: (
+        <>
+          En el CI se saca una captura de cada página y se compara con la aprobada. Distintos navegadores y máquinas redondean distinto, así que hacen falta las mismas dos perillas de esta lección: un <b>threshold</b> de color por píxel y un <b>máximo de píxeles distintos</b>.
+        </>
+      ),
+      code: "await expect(page).toHaveScreenshot('home.png', {\n  threshold: 0.2, // color por píxel, de 0 a 1\n  maxDiffPixelRatio: 0.01, // hasta 1 % de píxeles distintos\n})",
+      Demo: ScreenshotTest,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Un hero con WebGL animado en el test',
+      body: (
+        <>
+          Si el fondo es un shader que depende del tiempo, cada captura sale distinta y el test falla siempre. Se congela el tiempo (un <code>uTime</code> fijo cuando corre el test) o se enmascara el canvas y se compara el resto de la página.
+        </>
+      ),
+      code: "await expect(page).toHaveScreenshot('home.png', {\n  mask: [page.locator('canvas')], // se tapa con un color fijo\n})",
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'Golden images de un motor',
+      body: (
+        <>
+          Un motor renderiza cientos de escenas de prueba y compara cada una con su imagen de referencia. <code>pixelmatch</code> devuelve cuántos píxeles difieren más que el threshold; el test falla si pasan de un porcentaje chico.
+        </>
+      ),
+      code: "const bad = pixelmatch(ref, img, diff, w, h, { threshold: 0.1 })\nif (bad / (w * h) > 0.01) throw new Error('regresión visual')",
     },
   ],
   video: { title: 'pixelmatch: comparar imágenes píxel a píxel', source: 'Mapbox (GitHub, artículo en inglés)', url: 'https://github.com/mapbox/pixelmatch' },

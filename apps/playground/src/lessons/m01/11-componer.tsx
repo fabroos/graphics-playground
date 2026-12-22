@@ -1,8 +1,9 @@
 'use client'
 import { mat3, vec2 } from '@pg/math'
 import { Arrow, Dot, Plot2D, Polygon, Text } from '@/components/viz/plot2d'
-import { Eq, PanelSection, Segmented, Slider, V } from '@/components/viz/controls'
+import { DemoNote, Eq, PanelSection, Segmented, Slider, V } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
+import { useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 
 type Order = 'TRS' | 'SRT'
@@ -115,6 +116,80 @@ function Panel({ state: s, set }: DemoProps<S>) {
   )
 }
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+const LINKS = [1.5, 1.15, 0.6]
+const BASE: [number, number] = [-1.2, -1.85]
+/** Brazo robot: cada articulación es hija de la anterior. mundo(i) = mundo(i − 1) · T(largo) · R(ángulo). */
+function RobotArm() {
+  const [ang, setAng] = useState([70, -45, -40])
+  const mats: ArrayLike<number>[] = []
+  let m = mat3.fromTranslation(mat3.create(), BASE)
+  LINKS.forEach((len, k) => {
+    m = mat3.multiply(mat3.create(), m, mat3.fromRotation(mat3.create(), (ang[k] * Math.PI) / 180))
+    mats.push(m)
+    m = mat3.multiply(mat3.create(), m, mat3.fromTranslation(mat3.create(), [len, 0]))
+  })
+  const joints = mats.map((mm) => Array.from(mat3.transformPoint2([0, 0], mm, [0, 0])))
+  const tip = Array.from(mat3.transformPoint2([0, 0], m, [0, 0]))
+  const colors = [C.a, C.b, C.r]
+  return (
+    <div>
+      <Plot2D view={{ x: [-4, 4], y: [-2, 2] }} width={560} height={280} axes={false} ticks={false} ariaLabel="Un brazo robot de tres articulaciones">
+        <Polygon points={[[BASE[0] - 0.5, -2], [BASE[0] + 0.5, -2], [BASE[0] + 0.3, BASE[1]], [BASE[0] - 0.3, BASE[1]]]} fill={C.ink} stroke={C.ink} />
+        {mats.map((mm, k) => (
+          <Polygon key={k} points={[[0, -0.09], [LINKS[k], -0.06], [LINKS[k], 0.06], [0, 0.09]].map((p) => Array.from(mat3.transformPoint2([0, 0], mm, p)))} fill={colors[k]} stroke={colors[k]} width={2} />
+        ))}
+        {joints.map((j, k) => (
+          <Dot key={k} at={j} r={6} color="#fff" hollow />
+        ))}
+        <Dot at={tip} r={5} color={C.d} />
+        <Text at={[-3.85, 1.7]} size={12}>punta = ({fmt(tip[0])}, {fmt(tip[1])})</Text>
+        <Text at={[-3.85, 1.42]} size={11} color={C.muted}>M_hombro · M_codo · M_muñeca · (0, 0, 1)</Text>
+      </Plot2D>
+      <div className="grid grid-cols-3 gap-4 px-4 pt-2">
+        {['hombro', 'codo', 'muñeca'].map((n, k) => (
+          <Slider key={n} label={n} value={ang[k]} min={-150} max={150} step={1} color={colors[k]} format={(v) => `${v.toFixed(0)}°`} onChange={(v) => setAng(ang.map((a, i) => (i === k ? v : a)))} />
+        ))}
+      </div>
+      <DemoNote>mové el hombro: el codo y la muñeca lo siguen sin cambiar sus ángulos · cada pieza multiplica su matriz por la de su padre</DemoNote>
+    </div>
+  )
+}
+
+/** CSS aplica las funciones de transform de derecha a izquierda, como T · R · S. */
+function CssOrder() {
+  const [deg, setDeg] = useState(40)
+  const W = 560, H = 230
+  const card = (ox: number, label: string, tf: string) => (
+    <g>
+      <text x={ox - 125} y={26} fontSize={12.5} className="font-mono" fill={C.ink}>{label}</text>
+      <circle cx={ox - 60} cy={120} r={4} fill={C.ink} />
+      <rect x={ox - 60 - 34} y={120 - 22} width={68} height={44} rx={6} fill="none" stroke={C.faint} strokeDasharray="4 4" />
+      <g transform={`translate(${ox - 60} 120) ${tf}`}>
+        <rect x={-34} y={-22} width={68} height={44} rx={6} fill={C.b} opacity={0.85} />
+        <rect x={10} y={-22} width={24} height={44} rx={6} fill={C.ink} opacity={0.5} />
+      </g>
+    </g>
+  )
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full select-none" role="img" aria-label="El mismo par de transformaciones en dos órdenes distintos">
+        <rect width={W} height={H} fill="#fff" />
+        <line x1={W / 2} x2={W / 2} y1={12} y2={H - 12} stroke={C.faint} />
+        {card(150, `translateX(80px) rotate(${deg}deg)`, `translate(80 0) rotate(${deg})`)}
+        {card(430, `rotate(${deg}deg) translateX(80px)`, `rotate(${deg}) translate(80 0)`)}
+        <text x={30} y={46} fontSize={11} className="font-mono" fill={C.muted}>gira en su lugar</text>
+        <text x={310} y={46} fontSize={11} className="font-mono" fill={C.muted}>orbita el punto de origen</text>
+      </svg>
+      <div className="px-4 pt-2">
+        <Slider label="ángulo" value={deg} min={-180} max={180} step={1} format={(v) => `${v.toFixed(0)}°`} onChange={setDeg} />
+      </div>
+      <DemoNote>mové el ángulo · mismas dos funciones, distinto orden: la de más a la derecha se aplica primero (el punto negro es donde estaba la tarjeta)</DemoNote>
+    </div>
+  )
+}
+
 const target: S = { ...initial, tx: 2, ty: 1, rot: 90, sc: 1.5, order: 'TRS', stage: 3 }
 const targetM = Array.from(composite(target))
 const errTo = (s: S) => {
@@ -207,6 +282,27 @@ export default defineLesson<S>({
         { id: 'norm', label: 'Para que quede normalizada', why: 'w no tiene que ver con el largo.' },
         { id: 'perf', label: 'Porque es más rápido', why: 'Es por corrección: trasladar una dirección no tiene sentido.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Motores 3D',
+      title: 'Jerarquías: un brazo robot',
+      body: <>En three.js, si hacés <code>codo.add(muñeca)</code>, la matriz de la muñeca en el mundo es la del padre por la suya: <code>matrixWorld = parent.matrixWorld · matrix</code>. Girás el hombro y todo lo que cuelga lo sigue. Igual un sistema solar: la luna es hija del planeta.</>,
+      code: 'shoulder.add(elbow); elbow.add(wrist)\nshoulder.rotation.z = 0.5 // el codo y la muñeca vienen con él',
+      Demo: RobotArm,
+    },
+    {
+      tag: 'Web',
+      title: 'El orden en CSS transform',
+      body: <>CSS aplica las funciones de <code>transform</code> de derecha a izquierda, como T · R · S. <code>translateX(80px) rotate(40deg)</code> rota la tarjeta en su lugar y después la corre; al revés, primero la corre y la rotación la hace orbitar.</>,
+      Demo: CssOrder,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'position, rotation y scale de three.js',
+      body: <>Cada Object3D guarda tres valores sueltos y en cada frame arma <code>matrix = T · R · S</code>: primero escala, después rota y al final traslada. Por eso un mesh escalado y rotado nunca "orbita" por accidente.</>,
+      code: 'mesh.matrix.compose(mesh.position, mesh.quaternion, mesh.scale)\n// es lo que hace updateMatrix(): T · R · S',
     },
   ],
   video: { title: 'Matrix multiplication as composition', source: '3Blue1Brown · Essence of linear algebra, cap. 4', url: 'https://www.youtube.com/watch?v=XkY2DOUCWMU', youtubeId: 'XkY2DOUCWMU' },

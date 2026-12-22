@@ -218,9 +218,10 @@ export function Circle({ c, r, color = C.muted, fill = 'none', width = 1.5, dash
 /** Arco de ángulo (radianes, antihorario desde +x) en radio r (unidades del mundo). */
 export function Arc({ c = [0, 0], r, start, end, color = C.ink, fill, width = 1.75, label, labelR }: { c?: P2; r: number; start: number; end: number; color?: string; fill?: string; width?: number; label?: ReactNode; labelR?: number }) {
   const { sx, sy, k } = usePlot()
-  const R = r * k
-  const p0 = [sx(c[0]) + R * Math.cos(start), sy(c[1]) - R * Math.sin(start)]
-  const p1 = [sx(c[0]) + R * Math.cos(end), sy(c[1]) - R * Math.sin(end)]
+  const R = px(r * k)
+  // redondeado igual que sx/sy: con ángulos irracionales, Node y el navegador difieren en los últimos dígitos
+  const p0 = [px(sx(c[0]) + R * Math.cos(start)), px(sy(c[1]) - R * Math.sin(start))]
+  const p1 = [px(sx(c[0]) + R * Math.cos(end)), px(sy(c[1]) - R * Math.sin(end))]
   const sweep = end - start
   const large = Math.abs(sweep) > Math.PI ? 1 : 0
   const dir = sweep > 0 ? 0 : 1
@@ -232,7 +233,7 @@ export function Arc({ c = [0, 0], r, start, end, color = C.ink, fill, width = 1.
       {fill && Math.abs(sweep) > 1e-4 && <path d={`M${sx(c[0])},${sy(c[1])} L${p0[0]},${p0[1]} A${R},${R} 0 ${large} ${dir} ${p1[0]},${p1[1]} Z`} fill={fill} />}
       {Math.abs(sweep) > 1e-4 && <path d={d} fill="none" stroke={color} strokeWidth={width} />}
       {label && (
-        <text x={sx(c[0]) + lr * Math.cos(mid)} y={sy(c[1]) - lr * Math.sin(mid) + 4} fill={color} fontSize={13} textAnchor="middle" className="font-mono" fontWeight={600}>
+        <text x={px(sx(c[0]) + lr * Math.cos(mid))} y={px(sy(c[1]) - lr * Math.sin(mid) + 4)} fill={color} fontSize={13} textAnchor="middle" className="font-mono" fontWeight={600}>
           {label}
         </text>
       )}

@@ -2,11 +2,12 @@
 import { mat4 } from '@pg/math'
 import { MeshStage, meshStateDiff, type MeshDef } from '@/components/viz/mesh'
 import { Plot2D, Polygon, Segment, Text, Dot } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { Mat4View } from '@/components/viz/matrix'
 import { targetState } from '@/components/viz/shader'
 import { box, checkerFloor, merge, mulPoint, toMesh } from '@/lib/meshes'
+import { useRef, useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 
 type Proj = 'persp' | 'ortho'
@@ -196,6 +197,13 @@ function Panel({ state: s, set }: DemoProps<S>) {
       <PanelSection title="Medidas">
         <div className="space-y-1 font-mono text-[12px] text-zinc-700">
           <div>distancia al cubo: {fmt(distOf(s), 2)}</div>
+          <div>
+            alto visible en el plano del cubo: {s.proj === 'persp' ? <>2·d·tan(fov/2) = </> : <>fijo, </>}
+            {fmt(frameOf(s), 2)}
+          </div>
+          <div>
+            el cubo mide 1 → ocupa ≈ 1 / {fmt(frameOf(s), 2)} del alto
+          </div>
           <div>alto del cubo en pantalla: {fmt(cubeHeight(s) * 100, 1)}%</div>
         </div>
       </PanelSection>
@@ -218,6 +226,98 @@ export const HALF_DIST = (() => {
   return (lo + hi) / 2
 })()
 const VERTIGO_H = cubeHeight({ ...initial, fov: 40, dolly: true, frame: 3 })
+
+/* ---------------- ¿Dónde se usa? ---------------- */
+
+const IW = 560, IH = 280
+const ISO_YAW = Math.PI / 4, ISO_PITCH = Math.atan(1 / Math.SQRT2)
+const ISO_HALF = 3.3
+const BUILDINGS: [number, number, number, number[]][] = [
+  [-2, -2, 1.3, BLUE], [0, -2, 0.6, AMBER], [2, -2, 1.6, RED],
+  [-2, 0, 0.6, AMBER], [0, 0, 1, BLUE], [2, 0, 0.6, AMBER],
+  [-2, 2, 1.6, RED], [0, 2, 0.6, AMBER], [2, 2, 1.3, BLUE],
+]
+/** Las 6 caras de una caja: normal y 4 esquinas. */
+const BOX_FACES: [number[], number[][]][] = [
+  [[0, 1, 0], [[0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1]]],
+  [[1, 0, 0], [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]]],
+  [[-1, 0, 0], [[0, 0, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1]]],
+  [[0, 0, 1], [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]],
+  [[0, 0, -1], [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]],
+]
+const r1 = (v: number) => Math.round(v * 10) / 10
+const shadeOf = (c: number[], n: number[]) => {
+  const l = 0.62 + 0.38 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2])
+  return `rgb(${c.map((v) => Math.round(v * l * 255)).join(',')})`
+}
+
+function IsoCity() {
+  const [proj, setProj] = useState<Proj>('ortho')
+  const [pan, setPan] = useState<[number, number]>([0, 0])
+  const drag = useRef(false)
+  const t = [pan[0], 0.45, pan[1]]
+  const back = [Math.cos(ISO_PITCH) * Math.sin(ISO_YAW), Math.sin(ISO_PITCH), Math.cos(ISO_PITCH) * Math.cos(ISO_YAW)]
+  const d = proj === 'ortho' ? 30 : ISO_HALF / Math.tan((25 * Math.PI) / 180)
+  const eye = t.map((v, k) => v + back[k] * d)
+  const P = proj === 'ortho' ? mat4.ortho(mat4.create(), -ISO_HALF * 2, ISO_HALF * 2, -ISO_HALF, ISO_HALF, 0.1, 80) : mat4.perspective(mat4.create(), (50 * Math.PI) / 180, IW / IH, 0.1, 80)
+  const pv = mat4.multiply(mat4.create(), P, mat4.lookAt(mat4.create(), eye, t, [0, 1, 0]))
+  const scr = (p: number[]) => {
+    const c = mulPoint(pv, p)
+    return `${r1(((c[0] / c[3] + 1) / 2) * IW)},${r1(((1 - c[1] / c[3]) / 2) * IH)}`
+  }
+  const dist = (p: number[]) => Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])
+  const order = [...BUILDINGS].sort((a, b) => dist([b[0], b[2] / 2, b[1]]) - dist([a[0], a[2] / 2, a[1]]))
+  const lines: number[][][] = []
+  for (let i = -3; i <= 3; i++) lines.push([[i, 0, -3], [i, 0, 3]], [[-3, 0, i], [3, 0, i]])
+  return (
+    <div>
+      <svg
+        viewBox={`0 0 ${IW} ${IH}`}
+        className="block w-full touch-none select-none"
+        style={{ cursor: 'grab' }}
+        role="img"
+        aria-label="Una ciudad isométrica en proyección ortográfica o perspectiva"
+        onPointerDown={(e) => {
+          drag.current = true
+          e.currentTarget.setPointerCapture(e.pointerId)
+        }}
+        onPointerUp={() => (drag.current = false)}
+        onPointerMove={(e) => {
+          if (!drag.current) return
+          const k = ((2 * ISO_HALF) / e.currentTarget.getBoundingClientRect().height) * 1
+          const dx = -e.movementX * k, dy = (e.movementY * k) / Math.sin(ISO_PITCH)
+          const right = [Math.cos(ISO_YAW), -Math.sin(ISO_YAW)], fwd = [-Math.sin(ISO_YAW), -Math.cos(ISO_YAW)]
+          setPan((p) => [Math.max(-3, Math.min(3, p[0] + right[0] * dx + fwd[0] * dy)), Math.max(-3, Math.min(3, p[1] + right[1] * dx + fwd[1] * dy))])
+        }}
+      >
+        <rect width={IW} height={IH} fill="#fafaf9" />
+        <polygon points={[[-3, 0, -3], [3, 0, -3], [3, 0, 3], [-3, 0, 3]].map(scr).join(' ')} fill="#efefef" />
+        {lines.map(([a, b], i) => {
+          const [x1, y1] = scr(a).split(','), [x2, y2] = scr(b).split(',')
+          return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#d4d4d8" strokeWidth={1} />
+        })}
+        {order.map(([x, z, h, col]) => {
+          const o = [x - 0.4, 0, z - 0.4]
+          const at = (q: number[]) => [o[0] + q[0] * 0.8, q[1] * h, o[2] + q[2] * 0.8]
+          const c = [x, h / 2, z]
+          return (
+            <g key={`${x},${z}`}>
+              {BOX_FACES.filter(([n]) => n[0] * (eye[0] - c[0] - n[0] * 0.4) + n[1] * (eye[1] - c[1] - (n[1] * h) / 2) + n[2] * (eye[2] - c[2] - n[2] * 0.4) > 0).map(([n, q], i) => (
+                <polygon key={i} points={q.map((p) => scr(at(p))).join(' ')} fill={shadeOf(col, n)} stroke="#27272a" strokeOpacity={0.35} strokeWidth={0.8} strokeLinejoin="round" />
+              ))}
+            </g>
+          )
+        })}
+      </svg>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
+        <Segmented value={proj} onChange={setProj} size="sm" options={[{ value: 'ortho', label: 'Ortográfica' }, { value: 'persp', label: 'Perspectiva' }]} />
+      </div>
+      <DemoNote>
+        arrastrá para mover la cámara · {proj === 'ortho' ? 'ortográfica: las casas iguales se ven idénticas en cualquier lugar de la pantalla' : 'perspectiva: cada casa se deforma distinto según dónde quede'}
+      </DemoNote>
+    </div>
+  )
+}
 
 export default defineLesson<S>({
   id: 'm04.03',
@@ -320,6 +420,27 @@ export default defineLesson<S>({
         { id: 'persp', label: 'Perspectiva con fov chico', why: 'Se acerca, pero la ortográfica es exacta y no pierde precisión.' },
         { id: 'any', label: 'Cualquiera da lo mismo', why: 'Con perspectiva, las sombras de objetos lejanos saldrían más chicas: incorrecto para el sol.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Juegos',
+      title: 'La vista isométrica de un juego de estrategia',
+      body: <>Los city builders y los RTS usan una cámara <b>ortográfica</b> girada 45° e inclinada unos 35°: un edificio se ve igual en el centro que en el borde, las paralelas siguen paralelas y los sprites encajan en la grilla. Con perspectiva, al mover la cámara todo se deforma.</>,
+      code: 'const cam = new THREE.OrthographicCamera(-w, w, h, -h, 0.1, 100)\ncam.position.set(10, 10, 10) // 45° de giro, 35.26° de inclinación\ncam.lookAt(0, 0, 0)',
+      Demo: IsoCity,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Dolly zoom en la intro de un sitio',
+      body: <>Un hero que al scrollear (en el <code>onUpdate</code> de un ScrollTrigger) cierra el fov mientras la cámara se aleja: el producto queda del mismo tamaño y el fondo se le viene encima. La distancia sale de la misma cuenta de la lección: alto visible = 2·d·tan(fov/2).</>,
+      code: 'camera.fov = gsap.utils.interpolate(70, 20, self.progress)\nconst t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))\ncamera.position.z = H / (2 * t)\ncamera.updateProjectionMatrix()',
+    },
+    {
+      tag: 'Web',
+      title: 'Una cámara ortográfica de 1 unidad = 1 píxel',
+      body: <>Para imágenes WebGL que tienen que coincidir con el DOM (el efecto de hover en una grilla de cards), la cámara ortográfica del tamaño del viewport hace que un plano de 300 × 200 mida 300 × 200 px, esté donde esté.</>,
+      code: 'new THREE.OrthographicCamera(-innerWidth / 2, innerWidth / 2,\n  innerHeight / 2, -innerHeight / 2, -1000, 1000)',
     },
   ],
   video: { title: 'OpenGL Projection Matrix', source: 'Song Ho Ahn (artículo en inglés)', url: 'https://www.songho.ca/opengl/gl_projectionmatrix.html' },

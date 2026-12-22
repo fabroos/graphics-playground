@@ -1,8 +1,9 @@
 'use client'
 import { edge, rasterize, type CullMode } from '@pg/gl/soft'
-import { Arrow, Dot, Handle, Plot2D, Polygon, Text } from '@/components/viz/plot2d'
+import { useState } from 'react'
+import { Arrow, Dot, Handle, Plot2D, Polygon, Text, usePlot } from '@/components/viz/plot2d'
 import { PixelGrid } from '@/components/viz/pixels'
-import { Eq, PanelSection, Segmented, Toggle, V } from '@/components/viz/controls'
+import { DemoNote, Eq, PanelSection, Segmented, Toggle, V } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { cn } from '@/lib/cn'
 import { defineLesson, type DemoProps } from '../types'
@@ -99,6 +100,9 @@ function Panel({ state: s, set }: DemoProps<S>) {
             <span className="text-zinc-400"> → λ<V c={VC[i]}>{'ABC'[i]}</V> = {fmt(w.bary[i], 2)}</span>
           </Eq>
         ))}
+        <Eq className="text-[12.5px] text-zinc-500">
+          suma = {fmt(w.e[0] + w.e[1] + w.e[2], 1)} = 2 × área (con signo), siempre
+        </Eq>
         <p className="text-[12.5px] leading-snug text-zinc-600">Adentro si las tres tienen el mismo signo. Divididas por el área dan las baricéntricas (suman 1).</p>
       </PanelSection>
       <PanelSection title="Triángulo">
@@ -124,6 +128,54 @@ function Panel({ state: s, set }: DemoProps<S>) {
 
 const CW = { a: [3, 2], b: [9, 10.5], c: [15.5, 3] }
 const centroid = (s: S) => [(s.a[0] + s.b[0] + s.c[0]) / 3, (s.a[1] + s.b[1] + s.c[1]) / 3]
+
+/* ---------- ¿Dónde se usa? ---------- */
+
+/** Posiciones de muestra dentro de un píxel: el centro, el patrón 4× de MSAA, o una grilla de 4×4. */
+const SAMPLES: Record<'1' | '4' | '16', [number, number][]> = {
+  '1': [[0.5, 0.5]],
+  '4': [[0.375, 0.125], [0.875, 0.375], [0.125, 0.625], [0.625, 0.875]],
+  '16': Array.from({ length: 16 }, (_, i) => [((i % 4) + 0.5) / 4, (Math.floor(i / 4) + 0.5) / 4] as [number, number]),
+}
+const AW = 28, AH = 12
+
+function Coverage({ tri, n }: { tri: number[][]; n: '1' | '4' | '16' }) {
+  const { sx, sy } = usePlot()
+  const sign = edge(tri[0], tri[1], tri[2]) >= 0 ? 1 : -1
+  const inside = (x: number, y: number) => [edge(tri[1], tri[2], [x, y]), edge(tri[2], tri[0], [x, y]), edge(tri[0], tri[1], [x, y])].every((e) => e * sign >= 0)
+  const cells = []
+  for (let y = 0; y < AH; y++)
+    for (let x = 0; x < AW; x++) {
+      const hits = SAMPLES[n].filter(([u, v]) => inside(x + u, y + v)).length
+      if (!hits) continue
+      cells.push(<rect key={`${x},${y}`} x={sx(x)} y={sy(y + 1)} width={sx(1) - sx(0) + 0.3} height={sy(0) - sy(1) + 0.3} fill={C.ink} fillOpacity={(0.85 * hits) / SAMPLES[n].length} />)
+    }
+  return <g pointerEvents="none">{cells}</g>
+}
+
+/** Antialiasing: con más muestras por píxel, el borde pasa de escalones a grises. */
+function AntialiasDemo() {
+  const [n, setN] = useState<'1' | '4' | '16'>('4')
+  const [tri, setTri] = useState<number[][]>([[2.3, 1.4], [26.2, 4.6], [9.4, 10.8]])
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3">
+        <Segmented size="sm" value={n} onChange={setN} options={[{ value: '1', label: '1 muestra (el centro)' }, { value: '4', label: '4 (MSAA 4×)' }, { value: '16', label: '16' }]} />
+      </div>
+      <Plot2D view={{ x: [0, AW], y: [0, AH] }} width={560} height={240} grid={false} axes={false} ariaLabel="Un triángulo rasterizado con 1, 4 o 16 muestras por píxel">
+        <Coverage tri={tri} n={n} />
+        <PixelGrid rect={{ x0: 0, y0: 0, x1: AW, y1: AH, cols: AW, rows: AH }} color="#ececef" />
+        <Polygon points={tri} stroke={C.a} width={1.25} dashed />
+        {tri.map((p, i) => (
+          <Handle key={i} at={p} color={C.a} r={5} snap={0.05} onChange={(q) => setTri(tri.map((v, j) => (j === i ? [Math.max(0, Math.min(AW, q[0])), Math.max(0, Math.min(AH, q[1]))] : v)))} />
+        ))}
+      </Plot2D>
+      <DemoNote>
+        arrastrá un vértice para que el borde quede casi horizontal · con {n} {n === '1' ? 'muestra el borde tiene 2 tonos (escalones)' : `muestras hay ${Number(n) + 1} tonos posibles en el borde`}
+      </DemoNote>
+    </div>
+  )
+}
 
 export default defineLesson<S>({
   id: 'm02.02',
@@ -217,6 +269,39 @@ export default defineLesson<S>({
         { id: 'far', label: 'Los que están más lejos', why: 'Eso lo resuelve el depth test, no el culling.' },
         { id: 'small', label: 'Los que cubren pocos píxeles', why: 'El culling solo mira el sentido de los vértices.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'Bordes serruchados y antialias',
+      body: (
+        <>
+          Probando solo el centro, un píxel está adentro o afuera: un borde casi horizontal sale en escalones que "caminan" cuando el objeto se mueve. <b>MSAA</b> prueba 4 puntos por píxel y pinta según cuántos caen adentro, así que el borde toma tonos intermedios. En WebGL se pide al crear el contexto.
+        </>
+      ),
+      code: "const renderer = new THREE.WebGLRenderer({ antialias: true })\n// WebGL2: getContext('webgl2', { antialias: true })",
+      Demo: AntialiasDemo,
+    },
+    {
+      tag: 'Juegos',
+      title: 'Pixel art nítido',
+      body: (
+        <>
+          Un juego retro se dibuja a baja resolución (por ejemplo 320×180) y se agranda ×6. Cada píxel rasterizado se vuelve un bloque limpio; lo que no hay que hacer es agrandarlo con filtro suave, que lo deja borroso.
+        </>
+      ),
+      code: "renderer.setPixelRatio(1 / 6) // 6× menos píxeles\nrenderer.domElement.style.imageRendering = 'pixelated'",
+    },
+    {
+      tag: 'Web',
+      title: '¿El cursor está sobre este triángulo?',
+      body: (
+        <>
+          Para saber qué cara de un modelo está bajo el mouse, el raycaster de three.js prueba el punto contra cada triángulo con la misma idea de la edge function: los tres bordes tienen que dar el mismo signo.
+        </>
+      ),
+      code: 'const tri = new THREE.Triangle(a, b, c)\nif (tri.containsPoint(p)) highlight(tri)',
     },
   ],
   video: { title: 'Triangle rasterization in practice', source: 'Fabian Giesen (artículo)', url: 'https://fgiesen.wordpress.com/2013/02/08/triangle-rasterization-in-practice/' },

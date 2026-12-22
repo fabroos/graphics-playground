@@ -7,7 +7,7 @@ import { ConfirmDialog, StorageNotice } from '@/components/shell/ConfirmDialog'
 import { useLessonEngine } from './useLessonEngine'
 import { PlayBar } from './PlayBar'
 import { ChallengeHud } from './ChallengeHud'
-import { ChallengeList, Comparisons, Quiz, VideoBlock } from './Sections'
+import { ChallengeList, Comparisons, Quiz, UsesBlock, VideoBlock } from './Sections'
 import { IconArrowLeft, IconArrowRight } from './icons'
 
 export function LessonView({ lessonId }: { lessonId: string }) {
@@ -107,6 +107,7 @@ function LessonInner({ lessonId, onReset }: { lessonId: string; onReset: () => v
       </div>
 
       <div className="mt-16 space-y-16">
+        <UsesBlock lesson={lesson} />
         <ChallengeList lesson={lesson} engine={engine} onStart={toStage} />
         <Quiz lesson={lesson} engine={engine} onJump={toStage} />
         <VideoBlock lesson={lesson} />

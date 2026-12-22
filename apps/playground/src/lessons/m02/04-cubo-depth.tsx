@@ -1,9 +1,10 @@
 'use client'
+import { useState } from 'react'
 import { createProgram, createVAO, cube, setUniform } from '@pg/gl'
 import { mat4, vec4 } from '@pg/math'
 import { GLCanvas } from '@/components/viz/glcanvas'
 import { Plot2D, Polygon, Text } from '@/components/viz/plot2d'
-import { Eq, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, Eq, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -147,6 +148,77 @@ function Panel({ state: s, set }: DemoProps<S>) {
   )
 }
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+type Side = 'front' | 'back' | 'double'
+const CARDS = 8, RING = 2.3
+const EYE = [0, 2.4, 7.2]
+/** Base de la cámara (mira al centro del anillo). */
+const CAM = (() => {
+  const f = [-EYE[0], -EYE[1] + 0.2, -EYE[2]]
+  const fl = Math.hypot(f[0], f[1], f[2])
+  const fwd = f.map((v) => v / fl)
+  const right = [-fwd[2], 0, fwd[0]].map((v, _, a) => v / Math.hypot(a[0], a[2]))
+  const up = [right[1] * fwd[2] - right[2] * fwd[1], right[2] * fwd[0] - right[0] * fwd[2], right[0] * fwd[1] - right[1] * fwd[0]]
+  return { fwd, right, up }
+})()
+const project = (p: number[]): [number, number, number] => {
+  const d = [p[0] - EYE[0], p[1] - EYE[1], p[2] - EYE[2]]
+  const dot = (a: number[]) => d[0] * a[0] + d[1] * a[1] + d[2] * a[2]
+  const z = dot(CAM.fwd)
+  return [dot(CAM.right) / z, dot(CAM.up) / z, z]
+}
+
+/** Las cartas del carrusel, proyectadas y ordenadas de atrás hacia adelante. */
+function carousel(rot: number) {
+  return Array.from({ length: CARDS }, (_, i) => {
+    const th = ((rot + (i * 360) / CARDS) * Math.PI) / 180
+    const c = [RING * Math.sin(th), 0, RING * Math.cos(th)]
+    const t = [Math.cos(th), 0, -Math.sin(th)]
+    const corner = (sx: number, sy: number) => [c[0] + t[0] * 0.8 * sx, c[1] + 1.05 * sy, c[2] + t[2] * 0.8 * sx]
+    const pts = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)].map(project)
+    let area = 0
+    for (let k = 0; k < 4; k++) area += pts[k][0] * pts[(k + 1) % 4][1] - pts[(k + 1) % 4][0] * pts[k][1]
+    return { i, pts: pts.map((p) => [p[0], p[1]] as [number, number]), front: area > 0, depth: project(c)[2], center: project(c) }
+  }).sort((a, b) => b.depth - a.depth)
+}
+
+/** material.side en un carrusel de cartas: con FrontSide, las de atrás se descartan antes de rasterizar. */
+function CardCarousel() {
+  const [rot, setRot] = useState(14)
+  const [side, setSide] = useState<Side>('front')
+  const cards = carousel(rot)
+  const drawn = cards.filter((c) => side === 'double' || (side === 'front') === c.front)
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-1 pt-3">
+        <Segmented size="sm" value={side} onChange={setSide} options={[{ value: 'front', label: 'FrontSide' }, { value: 'back', label: 'BackSide' }, { value: 'double', label: 'DoubleSide' }]} />
+        <span className="font-mono text-[12px] text-zinc-600">
+          dibujadas {drawn.length} de {CARDS}
+        </span>
+      </div>
+      <Plot2D view={{ x: [-0.6, 0.6], y: [-0.35, 0.25] }} width={560} height={280} grid={false} axes={false} ariaLabel="Un carrusel de cartas: las de espaldas se descartan">
+        {cards.map((c) => {
+          const visible = side === 'double' || (side === 'front') === c.front
+          if (!visible) return <Polygon key={c.i} points={c.pts} stroke="#d4d4d8" width={1} dashed />
+          return (
+            <g key={c.i}>
+              <Polygon points={c.pts} fill={c.front ? `hsl(${(c.i * 45 + 210) % 360} 62% 62%)` : '#e4e4e7'} stroke={c.front ? C.ink : '#71717a'} width={1.25} />
+              <Text at={[c.center[0], c.center[1]]} anchor="middle" dy={4} size={11} color={c.front ? '#fff' : '#52525b'} halo="none" weight={700} mono={false}>
+                {c.front ? `${c.i + 1}` : 'dorso'}
+              </Text>
+            </g>
+          )
+        })}
+      </Plot2D>
+      <div className="px-4">
+        <Slider label="girar el carrusel" value={rot} min={0} max={360} step={1} format={(v) => `${v.toFixed(0)}°`} onChange={setRot} />
+      </div>
+      <DemoNote>girá y cambiá el side · FrontSide: las cartas de espaldas (punteadas) se descartan sin rasterizar un solo píxel</DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm02.04',
   module: 'm02',
@@ -165,7 +237,7 @@ export default defineLesson<S>({
     { caption: <>Un cubo son 12 triángulos. La matriz <code>P · V · M</code> los lleva de su espacio a la pantalla.</>, state: { ...initial, second: false }, duration: 4.5 },
     { caption: <>Cambiando la vista (V), la cámara gira alrededor.</>, state: { yaw: 1.9 }, duration: 4.5, tween: 3.5 },
     { caption: <>Apaguemos depth test y culling: cada triángulo pisa al anterior, en el <b>orden del buffer</b>. Las caras de atrás tapan a las de adelante.</>, state: { depth: false, cull: false }, duration: 5.5 },
-    { caption: <>Con <b>culling</b>, las caras de espaldas se descartan. Para un solo objeto convexo, alcanza.</>, state: { cull: true }, duration: 5 },
+    { caption: <>Con <b>culling</b>, las caras de espaldas se descartan. El cubo es <b>convexo</b> (sin entrantes ni huecos): sus caras de frente nunca se tapan entre sí, así que para un solo objeto así, alcanza.</>, state: { cull: true }, duration: 6 },
     { caption: <>Pero con dos objetos que se cruzan, gana <b>el último dibujado</b>, esté adelante o atrás.</>, state: { second: true, order: 'big', yaw: 0.85 }, duration: 5, tween: 2 },
     { caption: <>Con el <b>depth test</b>, cada píxel guarda su profundidad y gana el más cercano, sin importar el orden. Mirá dónde se cruzan.</>, state: { depth: true }, duration: 5.5 },
     { caption: <>El <b>fov</b> es el ángulo de visión. Más grande: más perspectiva, todo más chico.</>, state: { fov: 95 }, duration: 4, tween: 2.5 },
@@ -238,6 +310,39 @@ export default defineLesson<S>({
         { id: 'far', label: 'Los objetos se alejan de la cámara', why: 'La cámara no se mueve; cambia cuánto del mundo entra en pantalla.' },
         { id: 'clip', label: 'Se recortan los objetos cercanos', why: 'Eso depende del plano near (el corte más cercano de la cámara), no del fov.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Creative dev',
+      title: 'Un carrusel de cartas: material.side',
+      body: (
+        <>
+          En una galería 3D de cartas en anillo, las de atrás quedan de espaldas. Con <code>FrontSide</code> (el default de three.js) se descartan por culling y no gastan píxeles; si querés ver el dorso, <code>DoubleSide</code> apaga el culling para ese material.
+        </>
+      ),
+      code: 'card.material.side = THREE.DoubleSide // el default es FrontSide',
+      Demo: CardCarousel,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'z-fighting: un afiche pegado a la pared',
+      body: (
+        <>
+          Un decal (un afiche, una mancha) a la <b>misma profundidad</b> que la pared: el depth test no tiene un ganador claro y, píxel a píxel, el redondeo elige uno u otro. Salen rayas que titilan al mover la cámara. Se separa un poquito o se corre su profundidad con polygonOffset.
+        </>
+      ),
+      code: 'decal.material.polygonOffset = true\ndecal.material.polygonOffsetFactor = -1 // gana el depth test',
+    },
+    {
+      tag: 'Web',
+      title: 'Hotspots que no tapa el modelo',
+      body: (
+        <>
+          En un configurador de producto, los puntos clickeables tienen que verse aunque queden detrás de la pieza. Se les apaga el depth test y se dibujan al final, encima de todo.
+        </>
+      ),
+      code: 'hotspot.material.depthTest = false\nhotspot.renderOrder = 999 // se dibuja último',
     },
   ],
   video: { title: 'Depth testing', source: 'LearnOpenGL (artículo)', url: 'https://learnopengl.com/Advanced-OpenGL/Depth-testing' },

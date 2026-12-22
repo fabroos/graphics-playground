@@ -1,7 +1,7 @@
 'use client'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Arrow, Dot, Handle, Plot2D, Polygon, Segment, Text } from '@/components/viz/plot2d'
-import { Big, Eq, PanelSection, V } from '@/components/viz/controls'
+import { Big, DemoNote, Eq, PanelSection, V } from '@/components/viz/controls'
 import { C, fmt, fp } from '@/components/viz/colors'
 import { Mini } from '@/components/viz/mini'
 import { defineLesson, type DemoProps } from '../types'
@@ -90,6 +90,75 @@ function Panel({ state: s }: DemoProps<S>) {
         </Eq>
         <p className="text-[12.5px] leading-snug text-zinc-600">{Math.abs(detOf(s)) < 0.02 ? 'El plano se aplastó a una línea: no hay vuelta atrás (sin inversa).' : detOf(s) < 0 ? 'Negativo: el plano quedó espejado (como dar vuelta una hoja).' : 'Cuánto se agranda el área de cualquier figura.'}</p>
       </PanelSection>
+    </div>
+  )
+}
+
+/* ---------- ¿Dónde se usa? ---------- */
+
+const r2 = (v: number) => Math.round(v * 100) / 100
+/** CSS matrix(a, b, c, d, 0, 0): arrastrá las puntas de los ejes de la tarjeta. Ojo: en pantalla y crece hacia abajo. */
+function CssMatrix() {
+  const W = 560, H = 280, O: [number, number] = [280, 140], U = 70
+  const [ax, setAx] = useState<[number, number]>([1, 0.35]) // (a, b): eje x del elemento
+  const [ay, setAy] = useState<[number, number]>([-0.25, 1]) // (c, d): eje y del elemento
+  const [drag, setDrag] = useState<0 | 1 | 2>(0)
+  const tip = (v: number[]) => [r2(O[0] + v[0] * U), r2(O[1] + v[1] * U)]
+  const move = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!drag) return
+    const r = e.currentTarget.getBoundingClientRect()
+    const p: [number, number] = [Math.round(((((e.clientX - r.left) / r.width) * W - O[0]) / U) * 20) / 20, Math.round(((((e.clientY - r.top) / r.height) * H - O[1]) / U) * 20) / 20]
+    if (drag === 1) setAx(p)
+    else setAy(p)
+  }
+  const [a, b] = ax, [c, d] = ay
+  const css = `matrix(${fmt(a)}, ${fmt(b)}, ${fmt(c)}, ${fmt(d)}, 0, 0)`.replace(/−/g, '-')
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full touch-none select-none" role="img" aria-label="Una tarjeta deformada por una CSS matrix" onPointerMove={move} onPointerUp={() => setDrag(0)} onPointerLeave={() => setDrag(0)}>
+        <rect width={W} height={H} fill="#fff" />
+        <rect x={O[0] - U} y={O[1] - U * 0.6} width={U * 2} height={U * 1.2} rx={10} fill="none" stroke={C.faint} strokeDasharray="5 5" />
+        <g transform={`translate(${O[0]} ${O[1]}) matrix(${r2(a)} ${r2(b)} ${r2(c)} ${r2(d)} 0 0)`}>
+          <rect x={-U} y={-U * 0.6} width={U * 2} height={U * 1.2} rx={10} fill={C.d} opacity={0.85} />
+          <circle cx={-U * 0.5} cy={-U * 0.1} r={U * 0.22} fill="#fff" opacity={0.9} />
+          <rect x={-U * 0.15} y={-U * 0.25} width={U * 0.95} height={U * 0.12} rx={3} fill="#fff" opacity={0.9} />
+          <rect x={-U * 0.15} y={U * 0.02} width={U * 0.6} height={U * 0.12} rx={3} fill="#fff" opacity={0.7} />
+        </g>
+        <line x1={O[0]} y1={O[1]} x2={tip(ax)[0]} y2={tip(ax)[1]} stroke={C.a} strokeWidth={3} />
+        <line x1={O[0]} y1={O[1]} x2={tip(ay)[0]} y2={tip(ay)[1]} stroke={C.r} strokeWidth={3} />
+        {[ax, ay].map((v, k) => (
+          <circle key={k} cx={tip(v)[0]} cy={tip(v)[1]} r={10} fill={k === 0 ? C.a : C.r} fillOpacity={0.2} stroke={k === 0 ? C.a : C.r} strokeWidth={2} style={{ cursor: 'grab' }} onPointerDown={(e) => { e.currentTarget.ownerSVGElement?.setPointerCapture(e.pointerId); setDrag(k === 0 ? 1 : 2) }} />
+        ))}
+        <text x={14} y={24} fontSize={13} className="font-mono" fill={C.ink}>transform: {css}</text>
+        <text x={14} y={44} fontSize={11.5} className="font-mono" fill={C.muted}>
+          <tspan fill={C.a}>(a, b)</tspan> = eje x · <tspan fill={C.r}>(c, d)</tspan> = eje y · área × {fmt(a * d - b * c)}
+        </text>
+      </svg>
+      <DemoNote>arrastrá las puntas roja y verde · son las dos columnas de la matriz: hacia dónde van los ejes x e y de la tarjeta (en CSS, y apunta hacia abajo)</DemoNote>
+    </div>
+  )
+}
+
+const TREE: [number, number][] = [[-0.12, 0], [0.12, 0], [0.12, 0.5], [0.6, 0.5], [0, 1.6], [-0.6, 0.5], [-0.12, 0.5]]
+/** Sombra falsa: el mismo árbol transformado por una cizalla + aplastado. ĵ depende de dónde está el sol. */
+function FakeShadow() {
+  const [sun, setSun] = useState<[number, number]>([-2.9, 1.2])
+  const i = [1, 0]
+  const j = [r2(-sun[0] / Math.max(0.3, sun[1]) * 0.45), -0.45]
+  const base: [number, number] = [0.4, -0.5]
+  const M = (p: number[]) => [base[0] + i[0] * p[0] + j[0] * p[1], base[1] + i[1] * p[0] + j[1] * p[1]]
+  return (
+    <div>
+      <Plot2D view={{ x: [-4, 4], y: [-2, 2] }} width={560} height={280} axes={false} ticks={false} grid={false} ariaLabel="Una sombra hecha con una matriz de cizalla">
+        <Polygon points={[[-4, -2], [4, -2], [4, -0.2], [-4, -0.2]]} fill="#f4f4f5" stroke="none" />
+        <Polygon points={TREE.map(M)} fill={C.ink} stroke="none" opacity={0.22} />
+        <Polygon points={TREE.map((p) => [base[0] + p[0], base[1] + p[1]])} fill={C.r} stroke={C.r} />
+        <Arrow from={base} to={[base[0] + j[0], base[1] + j[1]]} color={C.ink} width={2} label="ĵ'" labelOffset={[6, 16]} />
+        <Dot at={sun} r={14} color={C.d} />
+        <Handle at={sun} color={C.d} snap={0.05} onChange={(p) => setSun([p[0], Math.max(0.2, p[1])])} />
+        <Text at={[-3.85, -1.75]} size={12.5}>sombra = M · árbol · columnas de M: î = (1, 0), ĵ = ({fmt(j[0])}, −0.45)</Text>
+      </Plot2D>
+      <DemoNote>arrastrá el sol · î queda igual y ĵ se inclina hacia el lado opuesto y se aplasta: una sola matriz por sprite, sin luces de verdad</DemoNote>
     </div>
   )
 }
@@ -221,6 +290,27 @@ export default defineLesson<S>({
         { id: 'id', label: 'M es la identidad', why: 'La identidad tiene det = 1.' },
         { id: 'rot', label: 'M es una rotación', why: 'Las rotaciones conservan el área: det = 1.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'CSS transform: matrix()',
+      body: <>Cada <code>rotate</code>, <code>scale</code> y <code>skew</code> de CSS termina siendo una matriz; <code>matrix(a, b, c, d, tx, ty)</code> la escribe directo: (a, b) es hacia dónde va el eje x del elemento y (c, d) el eje y. getComputedStyle te la devuelve así.</>,
+      code: "getComputedStyle(el).transform\n// con rotate(45deg): 'matrix(0.71, 0.71, -0.71, 0.71, 0, 0)'",
+      Demo: CssMatrix,
+    },
+    {
+      tag: 'Juegos',
+      title: 'Sombras falsas con una cizalla',
+      body: <>Muchos juegos 2D dibujan la sombra de un personaje o un árbol como el mismo sprite, transformado por una matriz que lo inclina (cizalla) y lo aplasta. Mover el sol cambia solo la columna ĵ.</>,
+      Demo: FakeShadow,
+    },
+    {
+      tag: 'Motores 3D',
+      title: '¿Hacia dónde mira el auto?',
+      body: <>En three.js, las columnas de <code>matrixWorld</code> son los ejes del objeto en el mundo: la primera es su "derecha", la tercera su "adelante". Sin ángulos: leés la columna y listo.</>,
+      code: 'const fwd = new THREE.Vector3()\n  .setFromMatrixColumn(car.matrixWorld, 2) // el eje z del auto\ncar.position.addScaledVector(fwd.normalize(), speed * dt)',
     },
   ],
   video: { title: 'Linear transformations and matrices', source: '3Blue1Brown · Essence of linear algebra, cap. 3', url: 'https://www.youtube.com/watch?v=kYB8IZa5AuE', youtubeId: 'kYB8IZa5AuE' },

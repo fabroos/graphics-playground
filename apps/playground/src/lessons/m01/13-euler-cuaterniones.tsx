@@ -1,8 +1,9 @@
 'use client'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { mat4, quat, vec3 } from '@pg/math'
 import { Arrow3, Line3, Scene3D, Wire3, type P3 } from '@/components/viz/scene3d'
-import { Big, Eq, PanelSection, Segmented, Slider, V } from '@/components/viz/controls'
+import { Big, DemoNote, Eq, PanelSection, Segmented, Slider, V } from '@/components/viz/controls'
+import { Arrow, Dot, Handle, Plot2D, Polyline, Text } from '@/components/viz/plot2d'
 import { C, fmt } from '@/components/viz/colors'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -130,6 +131,80 @@ function Panel({ state: s, set }: DemoProps<S>) {
   )
 }
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+const DIALS: [number, number][] = [[-2, -0.1], [2, -0.1]]
+const DR = 1.35
+const dir = (deg: number) => [Math.cos(rad(deg)), Math.sin(rad(deg))]
+const arcPts = (c: number[], r: number, a0: number, a1: number) =>
+  Array.from({ length: 49 }, (_, i) => {
+    const a = rad(a0 + ((a1 - a0) * i) / 48)
+    return [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r]
+  })
+/** Girar de A a B: lerp del ángulo (puede dar la vuelta larga) contra el camino corto (lo que hace slerp). */
+function ShortestTurn() {
+  const [A, setA] = useState(150)
+  const [B, setB] = useState(-150)
+  const [t, setT] = useState(0.5)
+  const naive = A + (B - A) * t
+  const d = ((((B - A + 180) % 360) + 360) % 360) - 180
+  const short = A + d * t
+  const onDial = (set: (v: number) => void) => (p: [number, number]) => set(Math.round((Math.atan2(p[1] - DIALS[0][1], p[0] - DIALS[0][0]) * 180) / Math.PI))
+  const snap = (p: [number, number]): [number, number] => {
+    const a = Math.atan2(p[1] - DIALS[0][1], p[0] - DIALS[0][0])
+    return [DIALS[0][0] + Math.cos(a) * DR, DIALS[0][1] + Math.sin(a) * DR]
+  }
+  const dial = (c: number[], ang: number, from: number, to: number, color: string, title: string) => (
+    <>
+      <Polyline points={arcPts(c, DR, 0, 360)} color={C.faint} width={1.5} />
+      <Polyline points={arcPts(c, DR * 0.55, from, to)} color={color} width={4} opacity={0.5} />
+      <Arrow from={c} to={[c[0] + dir(ang)[0] * DR * 0.95, c[1] + dir(ang)[1] * DR * 0.95]} color={color} width={3} />
+      <Dot at={[c[0] + dir(A)[0] * DR, c[1] + dir(A)[1] * DR]} r={5} color={C.ink} hollow />
+      <Dot at={[c[0] + dir(B)[0] * DR, c[1] + dir(B)[1] * DR]} r={5} color={C.d} />
+      <Text at={[c[0], 1.72]} anchor="middle" color={color} weight={650} size={12.5}>{title}</Text>
+    </>
+  )
+  return (
+    <div>
+      <Plot2D view={{ x: [-4, 4], y: [-2, 2] }} width={560} height={280} axes={false} ticks={false} grid={false} ariaLabel="Interpolar un ángulo: el camino largo contra el corto">
+        {dial(DIALS[0], naive, A, naive, C.e, `lerp(A, B, t): giró ${fmt(Math.abs(B - A) * t, 0)}°`)}
+        {dial(DIALS[1], short, A, short, C.r, `camino corto: giró ${fmt(Math.abs(d) * t, 0)}°`)}
+        <Handle at={[DIALS[0][0] + dir(A)[0] * DR, DIALS[0][1] + dir(A)[1] * DR]} color={C.ink} r={6} constrain={snap} onChange={onDial(setA)} />
+        <Handle at={[DIALS[0][0] + dir(B)[0] * DR, DIALS[0][1] + dir(B)[1] * DR]} color={C.d} r={6} constrain={snap} onChange={onDial(setB)} />
+        <Text at={[0, -1.85]} anchor="middle" size={11.5} color={C.muted}>A = {A}° (hueco) · B = {B}° (naranja)</Text>
+      </Plot2D>
+      <div className="px-4 pt-2">
+        <Slider label="t" value={t} min={0} max={1} step={0.01} onChange={setT} />
+      </div>
+      <DemoNote>mové t y arrastrá A o B en el dial izquierdo · de 150° a −150° hay 60° por el lado corto, pero lerp de los números recorre 300°</DemoNote>
+    </div>
+  )
+}
+
+const BOX_V: P3[] = [[-0.8, -0.45, -0.1], [0.8, -0.45, -0.1], [0.8, 0.45, -0.1], [-0.8, 0.45, -0.1], [-0.8, -0.45, 0.1], [0.8, -0.45, 0.1], [0.8, 0.45, 0.1], [-0.8, 0.45, 0.1]]
+const BOX_E: [number, number][] = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7], [4, 6]]
+const POSE_A = qFrom([-25, 35, 0])
+const POSE_B = qFrom([70, -150, 40])
+/** Un objeto que pasa de una pose a otra según el progreso del scroll, con slerp. */
+function ScrollPose() {
+  const [p, setP] = useState(0.35)
+  const q = quat.slerp(quat.create(), POSE_A, POSE_B, p)
+  return (
+    <div>
+      <Scene3D width={560} height={280} distance={4.2} grid={false} axes={false}>
+        <Wire3 vertices={BOX_V} edges={BOX_E} matrix={mat4.fromQuat(mat4.create(), POSE_A)} color={C.muted} width={1.25} opacity={0.4} />
+        <Wire3 vertices={BOX_V} edges={BOX_E} matrix={mat4.fromQuat(mat4.create(), POSE_B)} color={C.d} width={1.25} opacity={0.4} />
+        <Wire3 vertices={BOX_V} edges={BOX_E} matrix={mat4.fromQuat(mat4.create(), q)} color={C.ink} width={2.5} />
+        <Arrow3 to={Array.from(vec3.transformQuat([0, 0, 0], [0, 0, 0.9], q))} color={C.b} width={2.5} label="frente" />
+      </Scene3D>
+      <div className="px-4 pt-2">
+        <Slider label="progreso del scroll" value={p} min={0} max={1} step={0.005} onChange={setP} />
+      </div>
+      <DemoNote>mové el progreso (o arrastrá el fondo para orbitar) · gris: pose A, naranja: pose B · slerp gira por el arco más corto, sin vueltas de más</DemoNote>
+    </div>
+  )
+}
+
 const angTo = (s: S, e: number[]) => (quat.angleBetween(orientation(s), qFrom(e)) * 180) / Math.PI
 
 export default defineLesson<S>({
@@ -154,7 +229,7 @@ export default defineLesson<S>({
     { caption: <>Ahora llevemos y a 90°…</>, state: { x: 0, z: 0, y: 90 }, duration: 3.5, tween: 2.5 },
     { caption: <>El anillo rojo y el azul quedaron <b>alineados</b>. Girar x…</>, state: { x: 50 }, duration: 3.5, tween: 2 },
     { caption: <>…o girar z hace exactamente lo mismo. Perdimos un grado de libertad: eso es el <b>gimbal lock</b>.</>, state: { x: 0, z: 50 }, duration: 4.5, tween: 2 },
-    { caption: <>Cualquier orientación es también <b>un solo giro alrededor de un eje</b>. Un cuaternión guarda ese eje y ese ángulo en 4 números.</>, state: { y: 30, x: 30, z: 40, axis: true }, duration: 6 },
+    { caption: <>Cualquier orientación es también <b>un solo giro alrededor de un eje</b>. Un cuaternión guarda ese eje y ese ángulo en 4 números, y siempre mide 1 (mirá el panel).</>, state: { y: 30, x: 30, z: 40, axis: true }, duration: 6 },
     { caption: <>Para ir de A a B, interpolar los ángulos de Euler da un camino largo y raro (violeta)…</>, state: { axis: false, interp: 'euler', s: 0 }, duration: 1.5, tween: 0.5 },
     { caption: <>Interpolando ángulos: el avión da vueltas de más.</>, state: { s: 1 }, duration: 4, tween: 4 },
     { caption: <>…mientras que <b>slerp</b> recorre el arco más corto a velocidad constante (verde). Por eso three interpola rotaciones con cuaterniones.</>, state: { interp: 'slerp', s: 0 }, duration: 1.5, tween: 0.5 },
@@ -228,6 +303,28 @@ export default defineLesson<S>({
         { id: 'w0', label: 'tiene w = 0', why: 'w = cos(θ/2): vale 0 solo para giros de 180°.' },
         { id: 'deg', label: 'guarda los ángulos en grados', why: 'Guarda el eje escalado por sin(θ/2) y w = cos(θ/2).' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Juegos',
+      title: 'Girar por el lado corto',
+      body: <>Una torreta en 150° que tiene que mirar a −150°: interpolando los números gira 300° para el lado equivocado. Hay que llevar la diferencia a [−180°, 180°] antes; en 3D, eso es justamente lo que resuelve slerp con cuaterniones.</>,
+      code: 'const d = ((target - angle + 540) % 360) - 180 // diferencia corta\nangle += d * Math.min(1, speed * dt)',
+      Demo: ShortestTurn,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Un modelo que cambia de pose con el scroll',
+      body: <>En un hero 3D, el producto pasa de una pose a otra mientras scrolleás. Se guardan las dos orientaciones como cuaterniones y el progreso de ScrollTrigger elige el punto intermedio con slerp: nunca da vueltas raras ni se traba en gimbal lock.</>,
+      code: 'onUpdate: (self) =>\n  model.quaternion.slerpQuaternions(qA, qB, self.progress)',
+      Demo: ScrollPose,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'Una nave que gira de a poco',
+      body: <>Para que una nave o una cámara apunte a un objetivo sin teletransportarse, three.js gira el cuaternión actual hacia el objetivo como mucho un ángulo por frame. En los editores (Blender, Unity) por eso las rotaciones se guardan como cuaterniones aunque muestren Euler.</>,
+      code: '// aim: un Object3D auxiliar, solo para calcular la orientación\naim.position.copy(ship.position); aim.lookAt(target)\nship.quaternion.rotateTowards(aim.quaternion, 1.5 * dt) // rad/s',
     },
   ],
   video: { title: 'Quaternions and 3d rotation, explained interactively', source: '3Blue1Brown + Ben Eater', url: 'https://www.youtube.com/watch?v=zjMuIxRvygQ', youtubeId: 'zjMuIxRvygQ' },

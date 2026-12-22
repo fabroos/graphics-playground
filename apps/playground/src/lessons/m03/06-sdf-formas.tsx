@@ -1,8 +1,9 @@
 'use client'
 import { Circle, Handle, Plot2D, Text } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Segmented, Slider } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
-import { ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
+import { LiveShader, ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
+import { useState } from 'react'
 import { length, mix3, smoothstep } from '@/lib/glsl'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -152,6 +153,68 @@ const pixelChallenge = (id: string, goal: React.ReactNode, setup: Partial<S>, t:
   solution,
 })
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+const BTN = `
+uniform float uRadius;
+uniform float uBorder;
+uniform float uGlow;
+uniform float uHover;
+
+float sdRoundBox(vec2 p, vec2 b, float r) {
+  vec2 d = abs(p) - b + r;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r;
+}
+
+void main() {
+  float aspect = uResolution.x / uResolution.y;
+  vec2 p = (vUv * 2.0 - 1.0) * vec2(aspect, 1.0);
+  float d = sdRoundBox(p, vec2(1.1, 0.42), uRadius);
+  if (uBorder > 0.0) d = abs(d) - uBorder;
+  float px = 2.0 / uResolution.y;
+  vec3 ink = mix(vec3(0.36, 0.42, 0.98), vec3(0.62, 0.68, 1.0), uHover);
+  vec3 col = vec3(0.07, 0.07, 0.10);
+  col += ink * uGlow * exp(-5.0 * max(d, 0.0)) * (0.5 + 0.5 * uHover);
+  col = mix(col, ink, 1.0 - smoothstep(-px, px, d));
+  outColor = vec4(col, 1.0);
+}`
+const BTN_ASPECT = 560 / 220
+
+/** Un botón dibujado con una SDF: esquinas, borde, glow y hover salen de la misma distancia. */
+function ShaderButton() {
+  const [radius, setRadius] = useState(0.22)
+  const [border, setBorder] = useState(0)
+  const [glow, setGlow] = useState(0.8)
+  const [m, setM] = useState<[number, number]>([0, 0])
+  // la misma SDF en JS: ¿el cursor está adentro del botón?
+  const dx = Math.abs(m[0]) - 1.1 + radius, dy = Math.abs(m[1]) - 0.42 + radius
+  const d = length(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - radius
+  const hover = d < 0 ? 1 : 0
+  return (
+    <div>
+      <div
+        role="img"
+        aria-label="Botón redondeado dibujado con una SDF"
+        className="relative touch-none select-none"
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setM([(((e.clientX - r.left) / r.width) * 2 - 1) * BTN_ASPECT, -(((e.clientY - r.top) / r.height) * 2 - 1)])
+        }}
+        onPointerLeave={() => setM([9, 9])}
+      >
+        <LiveShader body={BTN} uniforms={{ uRadius: radius, uBorder: border, uGlow: glow, uHover: hover }} width={560} height={220} />
+        <div className="pointer-events-none absolute inset-0 grid place-items-center text-[18px] font-semibold tracking-tight text-white">Empezar</div>
+      </div>
+      <div className="grid gap-3 px-4 pt-3 sm:grid-cols-3">
+        <Slider label="Radio r" value={radius} min={0} max={0.42} step={0.01} onChange={setRadius} />
+        <Slider label="Borde w" value={border} min={0} max={0.08} step={0.005} format={(v) => (v ? fmt(v, 3) : 'relleno')} onChange={setBorder} />
+        <Slider label="Glow" value={glow} min={0} max={1.5} step={0.05} onChange={setGlow} />
+      </div>
+      <DemoNote>pasá el cursor por el botón · borde: abs(d) − w · glow: exp(−5d) · d en el cursor = {Math.abs(m[0]) > 5 ? '—' : fmt(d, 2)} {hover ? '(adentro: hover)' : '(afuera)'}</DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm03.06',
   module: 'm03',
@@ -167,9 +230,9 @@ export default defineLesson<S>({
   Demo,
   Panel,
   steps: [
-    { caption: <>Para cada punto, <code>sdCircle</code> da la distancia al borde del círculo. Afuera es positiva (naranja). El círculo punteado es justo esa distancia: el más grande que entra sin cruzar el borde.</>, state: { ...initial, focus: 'circle d', probe: [0.95, 0.45] }, duration: 7 },
+    { caption: <>Para cada punto, <code>sdCircle</code> da la distancia al borde del círculo: <code>length(p) − r</code>, la distancia al centro menos el radio. Afuera es positiva (naranja). El círculo punteado es justo esa distancia: el más grande que entra sin cruzar el borde.</>, state: { ...initial, focus: 'circle d', probe: [0.95, 0.45] }, duration: 8 },
     { caption: <>Adentro, d es <b>negativa</b>: menos la distancia al borde. En el centro vale −r.</>, state: { probe: [0.1, -0.1] }, duration: 5 },
-    { caption: <>Las bandas son curvas de igual distancia. La línea blanca es d = 0: el borde de la forma.</>, state: { focus: 'field' }, duration: 5 },
+    { caption: <>Las bandas son curvas de igual distancia. La línea blanca es d = 0: el borde de la forma. Se pinta donde <code>abs(d)</code> es chico, así que sale de regalo un <b>contorno</b> (el borde sin relleno).</>, state: { focus: 'field' }, duration: 6.5 },
     { caption: <>Para dibujar la forma alcanza con el signo. <code>smoothstep(−px, px, d)</code> además deja un borde suave de un píxel.</>, state: { view: 'shape', focus: 'shape' }, duration: 6 },
     { caption: <><code>sdBox</code> mide hasta un rectángulo. Afuera, cerca de las esquinas, las curvas se redondean: ahí lo más cercano es la esquina.</>, state: { view: 'field', shape: 'box', focus: 'box d', probe: [0.95, 0.65] }, duration: 6.5 },
     { caption: <><code>min(a, b)</code>: la distancia a la forma más cercana. Es la <b>unión</b>.</>, state: { shape: 'union', c: [0.55, 0.25], r: 0.4, focus: 'd' }, duration: 5.5 },
@@ -225,6 +288,27 @@ export default defineLesson<S>({
         { id: 'fast', label: 'Es siempre más rápido', why: 'Puede costar parecido; lo que gana es información.' },
         { id: 'tex', label: 'No necesita uniforms', why: 'Una SDF puede tener tantos parámetros como quieras.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'Un botón hecho de distancia',
+      body: <>Botones, tarjetas y anillos dibujados en un shader: la caja con esquinas redondeadas es <code>sdBox</code> achicada y "inflada" r. Con la misma <code>d</code> salen el borde (<code>abs(d) − w</code>), el glow (<code>exp(−k·d)</code>) y hasta el hover (<code>d &lt; 0</code> en el cursor).</>,
+      code: 'float d = sdBox(p, b - r) - r;      // esquinas redondeadas\nfloat ring = abs(d) - 0.02;         // solo el borde\nfloat glow = exp(-5.0 * max(d, 0.0)); // brillo alrededor',
+      Demo: ShaderButton,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Texto nítido a cualquier tamaño (MSDF)',
+      body: <>troika-three-text y las fuentes MSDF guardan en una textura chica la <b>distancia al borde</b> de cada letra, no los píxeles. El shader corta en d = 0 con un smoothstep de un píxel: el texto queda nítido aunque lo acerques 10 veces.</>,
+      code: "const label = new Text() // troika-three-text\nlabel.text = 'Hola'\nlabel.fontSize = 0.2\nlabel.sync()",
+    },
+    {
+      tag: 'Juegos',
+      title: 'Mundos enteros sin triángulos',
+      body: <>Con una SDF de la escena, un rayo puede avanzar <code>d</code> sin chocar con nada (el círculo punteado de la demo de arriba). Salta una y otra vez hasta que d ≈ 0: tocó algo. Así se dibujan las escenas de Shadertoy y juegos como Claybook o Dreams.</>,
+      code: 'for (int i = 0; i < 64; i++) {\n  float d = sceneSDF(ro + rd * t);\n  if (d < 0.001) break; // tocó\n  t += d; }',
     },
   ],
   video: { title: 'Shapes: distance fields', source: 'The Book of Shaders, cap. 7 (en inglés)', url: 'https://thebookofshaders.com/07/' },

@@ -1,7 +1,7 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Handle, Plot2D, Text } from '@/components/viz/plot2d'
-import { PanelSection, Segmented } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Segmented } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
 import { compileErrors, ShaderCode, ShaderStage, stateDiff, targetState, type CompileError, type ShaderDef } from '@/components/viz/shader'
 import { defineLesson, type DemoProps } from '../types'
@@ -227,6 +227,88 @@ function Panel({ state: s, set }: DemoProps<S>) {
   )
 }
 
+
+/* ---------- ¿Dónde se usa? ---------- */
+
+const TINTS = {
+  neutro: [1, 1, 1],
+  sepia: [1, 0.6, 0.3],
+  frío: [0.7, 0.9, 1.15],
+  noche: [0.35, 0.45, 0.8],
+} as const
+type Tint = keyof typeof TINTS
+
+/** Una "foto" vectorial: cielo, sol, montañas y un lago. */
+function Landscape({ uid }: { uid: string }) {
+  return (
+    <>
+      <defs>
+        <linearGradient id={`${uid}-sky`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#7fb2e5" />
+          <stop offset="1" stopColor="#f6dcb4" />
+        </linearGradient>
+        <linearGradient id={`${uid}-lake`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#6f9cc4" />
+          <stop offset="1" stopColor="#3d6489" />
+        </linearGradient>
+      </defs>
+      <rect width={560} height={250} fill={`url(#${uid}-sky)`} />
+      <circle cx={400} cy={92} r={34} fill="#fff3c4" />
+      <polygon points="0,170 70,110 130,150 210,80 300,160 370,120 450,165 520,105 560,135 560,200 0,200" fill="#8f9fc0" />
+      <polygon points="0,200 60,160 150,185 240,140 330,190 420,150 500,185 560,165 560,205 0,205" fill="#4f6d58" />
+      <rect y={200} width={560} height={50} fill={`url(#${uid}-lake)`} />
+      <rect x={330} y={212} width={140} height={4} rx={2} fill="#fff3c4" opacity={0.7} />
+      <rect x={360} y={224} width={90} height={3} rx={1.5} fill="#fff3c4" opacity={0.5} />
+    </>
+  )
+}
+
+/** Post-procesado: col * vec3(r, g, b), a la derecha de una línea que se arrastra. */
+function TintPhoto() {
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
+  const [tint, setTint] = useState<Tint>('sepia')
+  const [split, setSplit] = useState(250)
+  const [r, g, b] = TINTS[tint]
+  return (
+    <div>
+      <svg
+        viewBox="0 0 560 250"
+        className="block w-full cursor-ew-resize touch-none select-none"
+        role="img"
+        aria-label="Foto con y sin tinte multiplicado por un vec3"
+        onPointerMove={(e) => {
+          if (e.pointerType === 'mouse' || e.buttons) {
+            const rc = e.currentTarget.getBoundingClientRect()
+            setSplit(Math.round(Math.max(0, Math.min(560, ((e.clientX - rc.left) / rc.width) * 560))))
+          }
+        }}
+      >
+        <defs>
+          <filter id={`${uid}-tint`} colorInterpolationFilters="sRGB">
+            <feColorMatrix type="matrix" values={`${r} 0 0 0 0  0 ${g} 0 0 0  0 0 ${b} 0 0  0 0 0 1 0`} />
+          </filter>
+          <clipPath id={`${uid}-right`}>
+            <rect x={split} width={560 - split} height={250} />
+          </clipPath>
+        </defs>
+        <Landscape uid={uid} />
+        <g clipPath={`url(#${uid}-right)`} filter={`url(#${uid}-tint)`}>
+          <Landscape uid={`${uid}b`} />
+        </g>
+        <line x1={split} x2={split} y1={0} y2={250} stroke="#fff" strokeWidth={2} />
+        <text x={10} y={20} fontSize={11.5} fill="#fff" stroke="rgba(0,0,0,0.45)" strokeWidth={3} paintOrder="stroke" fontFamily="var(--font-mono)">col</text>
+        <text x={550} y={20} fontSize={11.5} textAnchor="end" fill="#fff" stroke="rgba(0,0,0,0.45)" strokeWidth={3} paintOrder="stroke" fontFamily="var(--font-mono)">
+          col * vec3({r.toFixed(2)}, {g.toFixed(2)}, {b.toFixed(2)})
+        </text>
+      </svg>
+      <div className="flex flex-wrap items-center gap-2 px-4 pt-2">
+        <Segmented value={tint} onChange={setTint} size="sm" options={(Object.keys(TINTS) as Tint[]).map((t) => ({ value: t, label: t }))} />
+      </div>
+      <DemoNote>mové el cursor para correr la línea · elegí un tinte · vec3 * vec3 escala cada canal por separado</DemoNote>
+    </div>
+  )
+}
+
 const diffTo = (t: Partial<S>) => (s: S) => (compiles(s) ? stateDiff(shader, s, { ...initial, ...t }) : 1)
 const pixelChallenge = (id: string, goal: React.ReactNode, setup: Partial<S>, t: Partial<S>, hints: string[], solution: Partial<S>) => ({
   id,
@@ -314,6 +396,39 @@ export default defineLesson<S>({
         { id: 'dot', label: '6.0', why: 'Eso sería el producto punto (dot en GLSL), que suma los productos. * no suma.' },
         { id: 'err', label: 'No compila', why: 'Son del mismo tamaño: se multiplican componente a componente.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Creative dev',
+      title: 'Teñir la imagen en un post-procesado',
+      body: (
+        <>
+          El último pase de una escena (el que corre sobre la imagen ya dibujada) suele dar el tono: sepia, noche, un frío de película. Es multiplicar el color por un <code>vec3</code> distinto en cada canal; con un escalar solo, oscurece todo por igual.
+        </>
+      ),
+      code: 'vec3 col = texture(tDiffuse, vUv).rgb;\noutColor = vec4(col * vec3(1.0, 0.6, 0.3), 1.0);',
+      Demo: TintPhoto,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Portar un shader de Shadertoy',
+      body: (
+        <>
+          En Shadertoy <code>iResolution</code> es un <b>vec3</b>: <code>fragCoord / iResolution</code> divide un vec2 por un vec3 y no compila; va <code>.xy</code>. Y el clásico <code>iTime * 2</code> tampoco: float por int. Son los dos errores que más aparecen al pasarlo a un <code>ShaderMaterial</code>.
+        </>
+      ),
+      code: 'vec2 uv = fragCoord / iResolution.xy;  // vec2 / vec2\nfloat t = iTime * 2.0;                 // float * float',
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'De vec3 a vec4 en cada vértice',
+      body: (
+        <>
+          Todo vertex shader de three.js termina así: <code>position</code> es un vec3 y las matrices son de 4×4, así que el constructor arma un <code>vec4</code> pegándole <b>w = 1.0</b> (un punto; con 0.0 sería una dirección y no se trasladaría).
+        </>
+      ),
+      code: 'vec4 p = vec4(position, 1.0); // vec3 + float → vec4\ngl_Position = projectionMatrix * modelViewMatrix * p;',
     },
   ],
   video: { title: 'Hola mundo: tipos, vec4 y por qué escribir 1.0', source: 'The Book of Shaders, cap. 2 (en español)', url: 'https://thebookofshaders.com/02/?lan=es' },

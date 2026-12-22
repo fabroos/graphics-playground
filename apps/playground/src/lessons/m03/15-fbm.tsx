@@ -1,11 +1,13 @@
 'use client'
 import { FunctionPlot, Plot2D, Segment, Text } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Segmented, Slider } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
-import { ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
+import { LiveShader, ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
 import { clamp, mix3 } from '@/lib/glsl'
+import { useRef, useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 import { noise } from './14-ruido'
+import { useVisibleFrames } from '@/components/viz/frames'
 
 type View = 'gray' | 'terrain'
 type S = { octaves: number; gain: number; lac: number; view: View; focus: string }
@@ -167,6 +169,10 @@ function Panel({ state: s, set }: DemoProps<S>) {
         <Slider label="uGain (amplitud que queda por octava)" value={s.gain} min={0.2} max={0.8} step={0.05} onChange={(gain) => set({ gain, focus: 'gain' })} />
         <Slider label="uLacunarity (cuánto sube la frecuencia)" value={s.lac} min={1.5} max={3} step={0.1} onChange={(lac) => set({ lac, focus: 'lac' })} />
         <Octaves s={s} />
+        <p className="font-mono text-[12px] text-zinc-600">
+          costo: {Math.ceil(s.octaves)} {Math.ceil(s.octaves) === 1 ? 'evaluación' : 'evaluaciones'} de noise por píxel
+        </p>
+        <p className="text-[12px] leading-relaxed text-zinc-500">Cada vuelta del loop llama a noise() una vez: cada octava cuesta lo mismo, sea cual sea su frecuencia.</p>
       </PanelSection>
       <PanelSection title="Un corte">
         <Slice s={s} />
@@ -174,6 +180,91 @@ function Panel({ state: s, set }: DemoProps<S>) {
       <PanelSection title="Cómo se lee">
         <Segmented value={s.view} onChange={(view) => set({ view, focus: 'view' })} size="sm" options={[{ value: 'gray', label: 'brillo' }, { value: 'terrain', label: 'altura (mapa)' }]} />
       </PanelSection>
+    </div>
+  )
+}
+
+/* ---------- ¿Dónde se usa? ---------- */
+
+const LAYERS = [
+  { y: 1.3, base: 80, amp: 120, col: '#c7d2fe', speed: 0.25 },
+  { y: 4.1, base: 125, amp: 105, col: '#818cf8', speed: 0.5 },
+  { y: 7.7, base: 170, amp: 80, col: '#3730a3', speed: 1 },
+]
+
+/** Montañas en capas: cada silueta es un fbm 1D; el scroll las corre a distinta velocidad (parallax). */
+function FbmMountains() {
+  const [oct, setOct] = useState(5)
+  const [scroll, setScroll] = useState(0.4)
+  const W = 560, H = 240
+  const st: S = { octaves: oct, gain: 0.5, lac: 2, view: 'gray', focus: '' }
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" role="img" aria-label="Montañas en capas hechas con fBm">
+        <rect width={W} height={H} fill="#fdf2f8" />
+        <circle cx={420} cy={70} r={30} fill="#fbcfe8" />
+        {LAYERS.map((l, j) => {
+          const pts: string[] = []
+          for (let i = 0; i <= 200; i++) {
+            const x = (i / 200) * 4 + scroll * 4 * l.speed
+            const h = fbm(st, x + 3, l.y)
+            pts.push(`${((i / 200) * W).toFixed(1)},${(l.base + (0.5 - h) * l.amp + 40).toFixed(1)}`)
+          }
+          return <polygon key={j} points={`0,${H} ${pts.join(' ')} ${W},${H}`} fill={l.col} />
+        })}
+      </svg>
+      <div className="grid gap-3 px-4 pt-3 sm:grid-cols-2">
+        <Slider label="Octavas" value={oct} min={1} max={MAX_OCT} step={1} format={(v) => fmt(v, 0)} onChange={(v) => setOct(Math.round(v))} />
+        <Slider label="Scroll" value={scroll} min={0} max={3} step={0.01} onChange={setScroll} />
+      </div>
+      <DemoNote>con 1 octava son lomas; desde 4 o 5 aparecen los picos · el scroll corre cada capa a otra velocidad</DemoNote>
+    </div>
+  )
+}
+
+
+const CLOUDS_BODY = `
+uniform float uOctaves;
+uniform float uTime;
+${NOISE_GLSL}
+float fbm(vec2 p) {
+  float v = 0.5, amp = 1.0, freq = 1.0;
+  for (int i = 0; i < 8; i++) {
+    if (float(i) >= uOctaves) break;
+    v += amp * (noise(p * freq + vec2(17.0, 31.0) * float(i)) - 0.5);
+    amp *= 0.5;
+    freq *= 2.0;
+  }
+  return v;
+}
+void main() {
+  float aspect = uResolution.x / uResolution.y;
+  vec2 p = vUv * vec2(aspect, 1.0) * 2.5 + vec2(10.0 + uTime * 0.12, 10.0);
+  float n = fbm(p);
+  float cloud = smoothstep(0.45, 0.75, n);
+  vec3 sky = mix(vec3(0.98, 0.72, 0.55), vec3(0.32, 0.50, 0.85), vUv.y);
+  outColor = vec4(mix(sky, vec3(1.0, 0.97, 0.94), cloud), 1.0);
+}`
+const CW = 560, CH = 250
+
+/** Nubes que pasan: fbm con el tiempo sumado a la coordenada. */
+function FbmClouds() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [t, setT] = useState(0)
+  const [oct, setOct] = useState(6)
+  useVisibleFrames(ref, setT)
+  const millions = (oct * CW * CH) / 1e6
+  return (
+    <div ref={ref}>
+      <div role="img" aria-label="Nubes de fBm que se mueven">
+        <LiveShader body={CLOUDS_BODY} uniforms={{ uOctaves: oct, uTime: t }} width={CW} height={CH} />
+      </div>
+      <div className="px-4 pt-3">
+        <Slider label="uOctaves" value={oct} min={1} max={MAX_OCT} step={1} format={(v) => fmt(v, 0)} onChange={(v) => setOct(Math.round(v))} />
+      </div>
+      <DemoNote>
+        con 1 octava son manchas; con 6, nubes · costo: {oct} noise × {CW * CH / 1000}k píxeles = {fmt(millions, 1)} millones por frame
+      </DemoNote>
     </div>
   )
 }
@@ -208,7 +299,7 @@ export default defineLesson<S>({
   steps: [
     { caption: <>Una octava: el gradient noise de la lección anterior. Manchas suaves, todas del mismo tamaño.</>, state: { ...initial, focus: 'fbm' }, duration: 5 },
     { caption: <>Sumamos otra octava con el <b>doble de frecuencia</b> (lacunaridad 2) y la <b>mitad de amplitud</b> (ganancia 0.5).</>, state: { octaves: 2, focus: 'gain lac' }, duration: 6, tween: 2 },
-    { caption: <>Cada octava agrega detalle más fino y más débil. En el corte: las finas son cada octava, la gruesa es la suma.</>, state: { octaves: 6, focus: 'oct' }, duration: 7, tween: 4 },
+    { caption: <>Cada octava agrega detalle más fino y más débil. En el corte: las finas son cada octava, la gruesa es la suma. Cada octava es un <code>noise()</code> más por píxel: 6 octavas cuestan 6 veces una.</>, state: { octaves: 6, focus: 'oct' }, duration: 8, tween: 4 },
     { caption: <>Leído como altura, con un color por rango, es un mapa: la primera octava hace los continentes, las demás, la costa.</>, state: { view: 'terrain', focus: 'view' }, duration: 6.5 },
     { caption: <>Con ganancia alta las octavas finas pesan casi lo mismo que las gruesas: terreno áspero, costa enredada.</>, state: { gain: 0.72, focus: 'gain' }, duration: 6, tween: 2 },
     { caption: <>Con ganancia baja casi solo queda la primera: liso.</>, state: { gain: 0.3 }, duration: 5, tween: 2 },
@@ -253,6 +344,39 @@ export default defineLesson<S>({
         { id: 'free', label: 'Nada: se calculan todas juntas', why: 'El loop evalúa noise una vez por octava.' },
         { id: 'double', label: 'El doble que la anterior', why: 'Cada octava cuesta lo mismo; la frecuencia no cambia el costo.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Creative dev',
+      title: 'Montañas en capas para un hero',
+      body: (
+        <>
+          Las siluetas de montañas con parallax de muchas landings son fbm en una dimensión: cada capa lee otra fila del ruido y se corre a otra velocidad con el scroll. Con una octava parecen lomas; los picos salen de las octavas finas.
+        </>
+      ),
+      Demo: FbmMountains,
+    },
+    {
+      tag: 'Web',
+      title: 'Nubes y humo de fondo',
+      body: (
+        <>
+          Cielos, humo o niebla animados en un fondo WebGL son fbm con el tiempo sumado a la coordenada. Cada octava es un noise más por píxel y en pantalla completa son millones por frame: en celulares se bajan las octavas.
+        </>
+      ),
+      code: 'vec2 p = vUv * 2.5 + vec2(uTime * 0.12, 0.0);\nfloat cloud = smoothstep(0.45, 0.75, fbm(p));\nvec3 col = mix(sky, vec3(1.0), cloud);',
+      Demo: FbmClouds,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'El terreno de un mundo abierto',
+      body: (
+        <>
+          Un terreno generado sube cada vértice de un plano según un fbm: la primera octava da las montañas, las finas la rugosidad. Después se recalculan las normales para que la luz siga el relieve.
+        </>
+      ),
+      code: 'const pos = geometry.attributes.position\nfor (let i = 0; i < pos.count; i++)\n  pos.setZ(i, 40 * fbm(pos.getX(i), pos.getY(i)))\ngeometry.computeVertexNormals()',
     },
   ],
   video: { title: 'Fractal Brownian Motion', source: 'The Book of Shaders, cap. 13 (en inglés)', url: 'https://thebookofshaders.com/13/' },

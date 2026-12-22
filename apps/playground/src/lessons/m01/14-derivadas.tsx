@@ -1,8 +1,8 @@
 'use client'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { derivative, forwardDifference, gradient2D } from '@pg/math'
 import { Arrow, Dot, FunctionPlot, Handle, InfiniteLine, Plot2D, Polygon, Polyline, Segment, Text } from '@/components/viz/plot2d'
-import { Big, Eq, PanelSection, Segmented, Slider, Toggle, V } from '@/components/viz/controls'
+import { Big, DemoNote, Eq, PanelSection, Segmented, Slider, Toggle, V } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -177,6 +177,9 @@ function Panel({ state: s, set }: DemoProps<S>) {
         <Eq>
           real f′({fmt(s.x, 2)}) = <V c={C.r}>{fmt(df(s.x), 3)}</V> · error = <span className={err < 0.02 ? 'text-emerald-700' : 'text-rose-700'}>{fmt(err, 3)}</span>
         </Eq>
+        <p className="text-[12.5px] leading-snug text-zinc-500">
+          Hacia adelante, el error es más o menos proporcional a h: con h a la mitad, la mitad de error. La central es proporcional a h²: con h a la mitad, un cuarto. Probalo con el slider.
+        </p>
       </PanelSection>
       <PanelSection title="Controles">
         <Slider label="x" value={s.x} min={-4} max={4} step={0.01} onChange={(x) => set({ x })} />
@@ -186,6 +189,107 @@ function Panel({ state: s, set }: DemoProps<S>) {
         <Toggle label={<>Graficar f′(x) (<V c={C.e}>violeta</V>)</>} value={s.deriv} onChange={(deriv) => set({ deriv })} />
       </PanelSection>
       {mode}
+    </div>
+  )
+}
+
+/* ---------- ¿Dónde se usa? ---------- */
+
+const r2 = (v: number) => Math.round(v * 100) / 100
+const hT = (x: number) => 0.55 * Math.sin(1.3 * x) + 0.22 * Math.sin(3.1 * x + 1) - 0.7
+const shade = (t: number) => {
+  const a = [63, 63, 70], b = [242, 180, 122]
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`
+}
+/** Terreno: la normal de cada tramo sale de la derivada (diferencia central), y la luz de n · l. */
+function TerrainNormals() {
+  const [sun, setSun] = useState<[number, number]>([2.4, 1.5])
+  const l = (() => { const n = Math.hypot(sun[0], sun[1]) || 1; return [sun[0] / n, sun[1] / n] })()
+  const N = 80, X0 = -4, X1 = 4, H = 0.05
+  const cols = Array.from({ length: N }, (_, i) => {
+    const xa = X0 + ((X1 - X0) * i) / N, xb = X0 + ((X1 - X0) * (i + 1)) / N, xm = (xa + xb) / 2
+    const d = (hT(xm + H) - hT(xm - H)) / (2 * H)
+    const nl = Math.hypot(-d, 1)
+    const n = [-d / nl, 1 / nl]
+    return { pts: [[xa, -2], [xa, hT(xa)], [xb, hT(xb)], [xb, -2]], i: Math.max(0, n[0] * l[0] + n[1] * l[1]), n, xm }
+  })
+  return (
+    <div>
+      <Plot2D view={{ x: [-4, 4], y: [-2, 2] }} width={560} height={280} axes={false} ticks={false} grid={false} ariaLabel="Un terreno iluminado con normales calculadas por derivadas">
+        {cols.map((c, k) => (
+          <Polygon key={k} points={c.pts} fill={shade(c.i)} stroke={shade(c.i)} width={0.5} />
+        ))}
+        {cols.filter((_, k) => k % 8 === 4).map((c, k) => (
+          <Arrow key={k} from={[c.xm, hT(c.xm)]} to={[c.xm + c.n[0] * 0.55, hT(c.xm) + c.n[1] * 0.55]} color={C.b} width={2} />
+        ))}
+        <Dot at={sun} r={12} color={C.d} />
+        <Handle at={sun} color={C.d} snap={0.05} onChange={(p) => setSun([p[0], Math.max(0.2, p[1])])} />
+        <Text at={[-3.85, 1.7]} size={12}>n = normalizar(−h′(x), 1) · brillo = max(0, n · l)</Text>
+      </Plot2D>
+      <DemoNote>arrastrá el sol · cada flecha azul es la normal que sale de la pendiente del terreno (diferencia central con h = {H}); las laderas que miran al sol se iluminan</DemoNote>
+    </div>
+  )
+}
+
+/** La velocidad del scroll es la derivada de su posición: (p − p_anterior) / dt. Las tarjetas se inclinan según esa velocidad. */
+function ScrollVelocity() {
+  const W = 560, Hh = 240
+  const [, force] = useState(0)
+  const sim = useRef({ t: 0, p: 0, prev: 0, v: 0, drag: null as null | { y: number; p: number }, idle: 99 })
+  useEffect(() => {
+    let raf = 0, last = performance.now()
+    const loop = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000)
+      last = now
+      const s = sim.current
+      s.t += dt
+      s.idle += dt
+      if (!s.drag && s.idle > 1.2) s.p = 260 * Math.sin(s.t * 0.9) // sin tocar: un scroll que va y viene
+      const raw = dt > 0 ? (s.p - s.prev) / dt : 0
+      s.v += (raw - s.v) * (1 - Math.exp(-10 * dt)) // suavizado (damp)
+      s.prev = s.p
+      force((n) => (n + 1) % 1e6)
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [])
+  const s = sim.current
+  const skew = Math.max(-14, Math.min(14, s.v * 0.025))
+  const toY = (e: React.PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    return ((e.clientY - r.top) / r.height) * Hh
+  }
+  return (
+    <div>
+      <svg
+        viewBox={`0 0 ${W} ${Hh}`}
+        className="block w-full touch-none select-none"
+        style={{ cursor: 'grab' }}
+        role="img"
+        aria-label="Tarjetas que se inclinan según la velocidad del scroll"
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); s.drag = { y: toY(e), p: s.p } }}
+        onPointerMove={(e) => { if (s.drag) { s.p = s.drag.p - (toY(e) - s.drag.y) * 2; s.idle = 0 } }}
+        onPointerUp={() => { s.drag = null; s.idle = 0 }}
+      >
+        <rect width={W} height={Hh} fill="#fff" />
+        {Array.from({ length: 9 }, (_, k) => {
+          const y = ((((k * 110 - s.p) % 990) + 990) % 990) - 110
+          return (
+            <g key={k} transform={`translate(${W / 2 - 70} ${r2(y)}) skewY(${r2(skew)})`}>
+              <rect x={-90} y={0} width={180} height={86} rx={10} fill={[C.b, C.d, C.e][k % 3]} opacity={0.85} />
+              <rect x={-74} y={16} width={80} height={10} rx={3} fill="#fff" opacity={0.85} />
+            </g>
+          )
+        })}
+        <rect x={W - 186} y={0} width={186} height={Hh} fill="#fff" opacity={0.9} />
+        <text x={W - 176} y={30} fontSize={12} className="font-mono" fill={C.ink}>scroll = {fmt(s.p, 0)} px</text>
+        <text x={W - 176} y={52} fontSize={12} className="font-mono" fill={C.b}>v = Δp/Δt = {fmt(s.v, 0)} px/s</text>
+        <text x={W - 176} y={74} fontSize={12} className="font-mono" fill={C.d}>skew = {fmt(skew, 1)}°</text>
+        <rect x={W - 176} y={92} width={140} height={6} rx={3} fill={C.faint} />
+        <rect x={r2(W - 106 + Math.min(0, skew) * 5)} y={92} width={r2(Math.abs(skew) * 5)} height={6} rx={3} fill={C.d} />
+      </svg>
+      <DemoNote>arrastrá hacia arriba o abajo para scrollear (si no, scrollea solo) · quieto: v = 0 y las tarjetas quedan derechas; rápido: se inclinan</DemoNote>
     </div>
   )
 }
@@ -214,12 +318,12 @@ export default defineLesson<S>({
     { caption: <>Si movemos el punto, la pendiente cambia. f′ también es una función (violeta).</>, state: { deriv: true, x: 1.0, h: 0.4 }, duration: 5, tween: 3 },
     { caption: <>En la cima, la tangente es horizontal: <b>f′ = 0</b>. Ahí f′ cruza el eje.</>, state: { x: X_FLAT }, duration: 4.5, tween: 2.5 },
     { caption: <>En código no hay límite: usamos un h chico. <b>Hacia adelante</b> mira solo a la derecha y se equivoca bastante…</>, state: { deriv: false, x: 0.4, h: 0.9, central: false }, duration: 5, tween: 1.5 },
-    { caption: <>…la <b>diferencia central</b> mira a los dos lados con el mismo costo y casi coincide con la tangente.</>, state: { central: true }, duration: 5 },
+    { caption: <>…la <b>diferencia central</b> mira a los dos lados con el mismo costo y casi coincide con la tangente: si achicás h a la mitad, su error cae a un cuarto (el de adelante, solo a la mitad).</>, state: { central: true }, duration: 5 },
     { caption: <>En 2D, f(x, y) es un mapa de alturas: colina naranja, pozo azul.</>, state: { mode: '2d', p: [-0.4, 1.6], field: false, path: false, level: false }, duration: 4.5 },
     { caption: <>El <b>gradiente</b> ∇f = (∂f/∂x, ∂f/∂y): dos derivadas, una por eje. Apunta cuesta arriba.</>, state: { p: [0.1, 1.4] }, duration: 5, tween: 2 },
     { caption: <>En cada punto hay una flecha: el campo de gradientes. Más larga donde es más empinado; cero en la cima y en el fondo del pozo.</>, state: { field: true }, duration: 5.5 },
     { caption: <>Perpendicular al gradiente, f no cambia: es la <b>curva de nivel</b>.</>, state: { level: true, field: false }, duration: 4.5 },
-    { caption: <>Seguir el gradiente te lleva a la cima: así optimiza el descenso por gradiente. En un SDF, la normal es ∇f normalizado.</>, state: { level: false, path: true, p: [-1.2, 2.2] }, duration: 6, tween: 2 },
+    { caption: <>Seguir el gradiente te lleva a la cima: así optimiza el descenso por gradiente. En un SDF (una función que da la distancia a una superficie: la superficie es su curva de nivel 0), la normal es ∇f normalizado.</>, state: { level: false, path: true, p: [-1.2, 2.2] }, duration: 6, tween: 2 },
   ],
   comparisons: [
     { id: 'diff', label: 'Cómo estimar', options: [{ label: 'Hacia adelante', state: { mode: '1d', central: false, h: 0.9 } }, { label: 'Central', state: { mode: '1d', central: true, h: 0.9 } }] },
@@ -298,6 +402,28 @@ export default defineLesson<S>({
         { id: 'pos', label: 'Normalizando la posición del punto', why: 'Solo funciona para una esfera centrada en el origen.' },
         { id: 'cross', label: 'Con el producto cruz de x e y', why: 'x × y es siempre z: no depende de la superficie.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Motores 3D',
+      title: 'Normales de un terreno',
+      body: <>Un terreno hecho con un mapa de alturas no trae normales: se calculan con la derivada de la altura en x y en z (diferencias centrales con los vecinos). Con esa normal, n · l decide qué laderas miran al sol.</>,
+      code: 'const dx = (h(x + e, z) - h(x - e, z)) / (2 * e)\nconst dz = (h(x, z + e) - h(x, z - e)) / (2 * e)\nnormal.set(-dx, 1, -dz).normalize()',
+      Demo: TerrainNormals,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Inclinar según la velocidad del scroll',
+      body: <>El efecto de cards que se tuercen al scrollear rápido usa la <b>velocidad</b>, que es la derivada de la posición: cuánto cambió el scroll entre este frame y el anterior, dividido por dt. Lenis ya te la da calculada.</>,
+      code: "lenis.on('scroll', ({ velocity }) => {\n  const skew = gsap.utils.clamp(-14, 14, velocity * 0.4)\n  gsap.set('.card', { skewY: skew })\n})",
+      Demo: ScrollVelocity,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Normales de un SDF en un shader',
+      body: <>Para iluminar una escena hecha con SDFs (raymarching) no hay triángulos: la normal es el gradiente de la distancia, estimado con diferencias en x, y y z. Es exactamente el ∇f del mapa de alturas, en 3D.</>,
+      code: 'vec2 e = vec2(0.001, 0.0);\nvec3 n = normalize(vec3(sdf(p + e.xyy) - sdf(p - e.xyy),\n  sdf(p + e.yxy) - sdf(p - e.yxy), sdf(p + e.yyx) - sdf(p - e.yyx)));',
     },
   ],
   video: { title: 'The paradox of the derivative', source: '3Blue1Brown — Essence of calculus', url: 'https://www.youtube.com/watch?v=9vKqVkMQHKk', youtubeId: '9vKqVkMQHKk' },

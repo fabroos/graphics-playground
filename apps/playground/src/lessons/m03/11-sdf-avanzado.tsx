@@ -1,9 +1,10 @@
 'use client'
 import { FunctionPlot, Handle, Plot2D, Segment, Text } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Segmented, Slider } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
-import { ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
+import { LiveShader, ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
 import { mix3, smoothstep } from '@/lib/glsl'
+import { useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 import { sdBox, sdCircle } from './06-sdf-formas'
 
@@ -141,8 +142,71 @@ function Panel({ state: s, set }: DemoProps<S>) {
       <PanelSection title="Cómo se combinan">
         <Segmented value={s.op} onChange={(op) => set({ op, focus: op === 'smin' ? 'smin op' : 'op' })} size="sm" options={[{ value: 'min', label: 'min' }, { value: 'smin', label: 'smin (suave)' }]} />
         <MinPlot s={s} />
+        {s.op === 'smin' && (
+          <p className="text-[12px] leading-relaxed text-zinc-500">
+            <code>h = max(k − |a − b|, 0) / k</code>: si a y b difieren en k o más, h = 0 y smin da <b>exactamente min</b>. Solo cerca de donde se igualan resta algo y redondea.
+          </p>
+        )}
         {s.op === 'smin' && <Slider label="uK (radio de la mezcla)" value={s.k} min={0.02} max={0.6} step={0.02} onChange={(k) => set({ k, focus: 'smin' })} />}
       </PanelSection>
+    </div>
+  )
+}
+
+/* ---------- ¿Dónde se usa? ---------- */
+
+const blobBody = (smooth: boolean) => `
+uniform vec2 uMouse;
+uniform float uK;
+float smin(float a, float b, float k) {
+  float h = max(k - abs(a - b), 0.0) / k;
+  return min(a, b) - h * h * k * 0.25;
+}
+float join(float a, float b) { return ${smooth ? 'smin(a, b, uK)' : 'min(a, b)'}; }
+void main() {
+  float aspect = uResolution.x / uResolution.y;
+  vec2 p = (vUv * 2.0 - 1.0) * vec2(aspect, 1.0);
+  float d = length(p - vec2(-1.25, 0.15)) - 0.42;
+  d = join(d, length(p - vec2(-0.35, -0.35)) - 0.3);
+  d = join(d, length(p - vec2(0.75, 0.3)) - 0.45);
+  d = join(d, length(p - vec2(1.6, -0.45)) - 0.26);
+  d = join(d, length(p - uMouse) - 0.3);
+  float px = 2.0 / uResolution.y;
+  vec3 bg = vec3(0.04, 0.05, 0.10) + vec3(1.0, 0.45, 0.2) * 0.55 * exp(-6.0 * max(d, 0.0));
+  vec3 fill = mix(vec3(0.98, 0.35, 0.45), vec3(1.0, 0.72, 0.32), vUv.y);
+  outColor = vec4(mix(bg, fill, 1.0 - smoothstep(-px, px, d)), 1.0);
+}`
+const BLOB_W = 560, BLOB_H = 260
+
+/** Metaballs: cinco círculos unidos con smin; uno sigue al cursor. */
+function Metaballs() {
+  const [m, setM] = useState<[number, number]>([0.12, 0.05])
+  const [smooth, setSmooth] = useState(true)
+  const [k, setK] = useState(0.45)
+  const aspect = BLOB_W / BLOB_H
+  return (
+    <div>
+      <div
+        className="touch-none select-none"
+        role="img"
+        aria-label="Gotas que se funden al acercarse al cursor"
+        onPointerMove={(e) => {
+          if (e.pointerType !== 'mouse' && !e.buttons) return
+          const r = e.currentTarget.getBoundingClientRect()
+          setM([((e.clientX - r.left) / r.width * 2 - 1) * aspect, -((e.clientY - r.top) / r.height * 2 - 1)])
+        }}
+      >
+        <LiveShader body={blobBody(smooth)} uniforms={{ uMouse: m, uK: k }} width={BLOB_W} height={BLOB_H} />
+      </div>
+      <div className="flex flex-wrap items-center gap-4 px-4 pt-3">
+        <Segmented value={smooth ? 'smin' : 'min'} onChange={(v) => setSmooth(v === 'smin')} size="sm" options={[{ value: 'min', label: 'min' }, { value: 'smin', label: 'smin' }]} />
+        {smooth && (
+          <div className="min-w-40 flex-1">
+            <Slider label="k" value={k} min={0.05} max={0.9} step={0.05} onChange={setK} />
+          </div>
+        )}
+      </div>
+      <DemoNote>mové el cursor sobre las gotas · con min se tocan en esquinas; con smin se estiran y se funden</DemoNote>
     </div>
   )
 }
@@ -180,7 +244,7 @@ export default defineLesson<S>({
     { caption: <>Más w, más grueso: crece lo mismo hacia afuera que hacia adentro, porque es simétrico en d.</>, state: { w: 0.12 }, duration: 5, tween: 3 },
     { caption: <><b>Glow</b>: afuera, un brillo que cae con la distancia: <code>exp(−k · d)</code>. Mirá la curva: vale 1 en el borde y se apaga.</>, state: { effect: 'glow', glow: 6, focus: 'glow' }, duration: 6.5 },
     { caption: <>Con k más grande el brillo cae más rápido y queda pegado a la forma.</>, state: { glow: 20 }, duration: 5, tween: 3 },
-    { caption: <><code>min</code> deja una esquina donde se tocan las formas. <code>smin</code> la redondea: cuando a y b están a menos de k, las mezcla.</>, state: { effect: 'fill', op: 'smin', k: 0.25, focus: 'smin op' }, duration: 7 },
+    { caption: <><code>min</code> deja una esquina donde se tocan las formas. <code>smin</code> la redondea: cuando a y b están a menos de k, las mezcla. Si difieren en k o más, h vale 0 y da exactamente min.</>, state: { effect: 'fill', op: 'smin', k: 0.25, focus: 'smin op' }, duration: 8 },
     { caption: <>Al separarlas, smin las estira una hacia la otra, como dos gotas que se juntan.</>, state: { c: [1.05, 0.5], focus: 'op' }, duration: 6, tween: 4 },
     { caption: <>Y se combina todo: el contorno de la mezcla.</>, state: { effect: 'outline', w: 0.03, focus: 'outline' }, duration: 5 },
   ],
@@ -223,6 +287,39 @@ export default defineLesson<S>({
         { id: 'wide', label: 'El brillo llega más lejos', why: 'Al revés: con k chico cae lento y llega lejos.' },
         { id: 'bright', label: 'El borde brilla más', why: 'En el borde d = 0 y exp(0) = 1 siempre.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Creative dev',
+      title: 'Blobs líquidos en un hero',
+      body: (
+        <>
+          Las gotas que se funden con el cursor (metaballs) de tantas landings son círculos unidos con <code>smin</code>. Todo es un solo fragment shader: k decide desde qué distancia empiezan a estirarse una hacia la otra.
+        </>
+      ),
+      code: 'float d = length(p - uMouse) - 0.3;\nd = smin(d, length(p - uBlob) - 0.4, 0.45);',
+      Demo: Metaballs,
+    },
+    {
+      tag: 'Web',
+      title: 'Texto MSDF con contorno gratis',
+      body: (
+        <>
+          El texto MSDF (fuentes generadas con msdfgen) guarda en una textura la <b>distancia al borde</b> de cada letra. El shader la reconstruye y con la misma d hace relleno, contorno (<code>abs(d)</code>) o glow, nítido a cualquier zoom. Ojo: acá d crece hacia adentro de la letra.
+        </>
+      ),
+      code: '// msd: el texel de la textura MSDF\nfloat d = median(msd.r, msd.g, msd.b) - 0.5; // > 0: adentro\nfloat fill = clamp(d / fwidth(d) + 0.5, 0.0, 1.0);\nfloat outline = clamp((uWidth - abs(d)) / fwidth(d), 0.0, 1.0);',
+    },
+    {
+      tag: 'Juegos',
+      title: 'El anillo de selección',
+      body: (
+        <>
+          El círculo bajo la unidad elegida en un juego de estrategia es un quad en el piso con un SDF: <code>abs(d) &lt; w</code> da el anillo y una exponencial de d, el brillo que se apaga hacia afuera.
+        </>
+      ),
+      code: 'float d = length(vUv - 0.5) - 0.4;\nfloat ring = 1.0 - smoothstep(0.02, 0.03, abs(d));\nfloat glow = exp(-12.0 * max(d, 0.0));',
     },
   ],
   video: { title: 'Smooth minimum', source: 'Íñigo Quílez (artículo, en inglés)', url: 'https://iquilezles.org/articles/smin/' },

@@ -1,9 +1,10 @@
 'use client'
 import { Handle, Plot2D, Polyline, Segment, Text, Dot } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
 import { ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
 import { clamp, fract, mix3, mod, smoothstep } from '@/lib/glsl'
+import { useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 
 /** Hasta qué línea del shader se muestra el resultado. */
@@ -253,6 +254,110 @@ function Panel({ state: s, set }: DemoProps<S>) {
   )
 }
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+const hex = (c: number[]) => '#' + c.map((x) => Math.round(clamp(x, 0, 1) * 255).toString(16).padStart(2, '0')).join('')
+const PICK_R = 100, PICK_C: [number, number] = [130, 125]
+
+/** Selector de color: atan da el tono y length la saturación del punto tocado. */
+function ColorPicker() {
+  const [p, setP] = useState<[number, number]>([0.55, 0.62])
+  const wedges = Array.from({ length: 72 }, (_, i) => {
+    const a0 = (i / 72) * TAU, a1 = ((i + 1.04) / 72) * TAU
+    const pt = (a: number) => `${(PICK_C[0] + PICK_R * Math.cos(a)).toFixed(2)},${(PICK_C[1] - PICK_R * Math.sin(a)).toFixed(2)}`
+    return <polygon key={i} points={`${PICK_C[0]},${PICK_C[1]} ${pt(a0)} ${pt(a1)}`} fill={hex(hue2rgb((i + 0.5) / 72))} />
+  })
+  const a = Math.atan2(p[1], p[0])
+  const h = fract(a / TAU)
+  const sat = Math.min(Math.hypot(p[0], p[1]), 1)
+  const col = mix3([1, 1, 1], hue2rgb(h), sat)
+  const pick = (e: React.PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const x = ((e.clientX - r.left) / r.width) * 560, y = ((e.clientY - r.top) / r.height) * 250
+    const q: [number, number] = [(x - PICK_C[0]) / PICK_R, -(y - PICK_C[1]) / PICK_R]
+    const l = Math.hypot(q[0], q[1])
+    setP(l > 1 ? [q[0] / l, q[1] / l] : q)
+  }
+  const hx = PICK_C[0] + p[0] * PICK_R, hy = PICK_C[1] - p[1] * PICK_R
+  return (
+    <div>
+      <svg
+        viewBox="0 0 560 250"
+        className="block w-full cursor-crosshair touch-none select-none"
+        role="img"
+        aria-label="Selector de color con atan y length"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          pick(e)
+        }}
+        onPointerMove={(e) => e.buttons && pick(e)}
+      >
+        <defs>
+          <radialGradient id="pg-picker-white">
+            <stop offset="0" stopColor="#fff" stopOpacity={1} />
+            <stop offset="1" stopColor="#fff" stopOpacity={0} />
+          </radialGradient>
+        </defs>
+        <rect width={560} height={250} fill="#fafafa" />
+        {wedges}
+        <circle cx={PICK_C[0]} cy={PICK_C[1]} r={PICK_R} fill="url(#pg-picker-white)" />
+        <line x1={PICK_C[0]} y1={PICK_C[1]} x2={hx.toFixed(2)} y2={hy.toFixed(2)} stroke="#18181b" strokeWidth={1.5} strokeDasharray="3 3" />
+        <circle cx={hx.toFixed(2)} cy={hy.toFixed(2)} r={9} fill={hex(col)} stroke="#18181b" strokeWidth={2} />
+        <rect x={270} y={28} width={64} height={64} rx={12} fill={hex(col)} stroke="#e4e4e7" />
+        <text x={348} y={56} fontSize={20} fontWeight={700} fill="#18181b" fontFamily="var(--font-mono)">{hex(col)}</text>
+        <text x={348} y={80} fontSize={11.5} fill="#71717a" fontFamily="var(--font-mono)">mix(blanco, hue2rgb(h), s)</text>
+        <g fontSize={12.5} fontFamily="var(--font-mono)" fill="#3f3f46">
+          <text x={270} y={130}>atan(p.y, p.x) = {fmt((a * 180) / Math.PI, 0)}°</text>
+          <text x={270} y={152}>h = {fmt(h, 3)}</text>
+          <text x={270} y={182}>length(p) = {fmt(Math.hypot(p[0], p[1]), 2)}</text>
+          <text x={270} y={204}>s = min(length(p), 1.0) = {fmt(sat, 2)}</text>
+        </g>
+      </svg>
+      <DemoNote>tocá o arrastrá sobre la rueda · el ángulo elige el tono y la distancia al centro, la saturación</DemoNote>
+    </div>
+  )
+}
+
+const SWATCHES: [string, number[]][] = [
+  ['rojo', [1, 0, 0]],
+  ['amarillo', [1, 1, 0]],
+  ['verde', [0, 1, 0]],
+  ['cian', [0, 1, 1]],
+  ['azul', [0, 0, 1]],
+  ['magenta', [1, 0, 1]],
+]
+type GrayMode = 'avg' | 'dot'
+
+/** Escala de grises: promedio contra dot con los pesos de luminancia. */
+function GrayScale() {
+  const [mode, setMode] = useState<GrayMode>('dot')
+  const gray = (c: number[]) => (mode === 'avg' ? (c[0] + c[1] + c[2]) / 3 : c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722)
+  const SW = 80, GAP = 12, X0 = (560 - (SW * 6 + GAP * 5)) / 2
+  return (
+    <div>
+      <svg viewBox="0 0 560 230" className="block w-full" role="img" aria-label="Colores puros y su gris">
+        <rect width={560} height={230} fill="#fafafa" />
+        {SWATCHES.map(([name, c], i) => {
+          const x = X0 + i * (SW + GAP)
+          const g = gray(c)
+          return (
+            <g key={name}>
+              <rect x={x} y={20} width={SW} height={70} rx={10} fill={hex(c)} />
+              <rect x={x} y={100} width={SW} height={70} rx={10} fill={hex([g, g, g])} stroke="#e4e4e7" />
+              <text x={x + SW / 2} y={190} fontSize={11.5} textAnchor="middle" fill="#52525b">{name}</text>
+              <text x={x + SW / 2} y={208} fontSize={12} textAnchor="middle" fill="#18181b" fontFamily="var(--font-mono)" fontWeight={600}>{fmt(g, 2)}</text>
+            </g>
+          )
+        })}
+      </svg>
+      <div className="px-4">
+        <Segmented value={mode} onChange={setMode} size="sm" options={[{ value: 'avg', label: '(r + g + b) / 3' }, { value: 'dot', label: 'dot(c, vec3(0.2126, 0.7152, 0.0722))' }]} />
+      </div>
+      <DemoNote>con el promedio rojo, verde y azul dan el mismo gris (0.33); con dot el verde queda casi blanco y el azul casi negro, como los ve el ojo</DemoNote>
+    </div>
+  )
+}
+
 /* ---------------- Desafíos ---------------- */
 
 const diffTo = (t: Partial<S>) => (s: S) => stateDiff(shader, s, { ...initial, ...t })
@@ -289,7 +394,7 @@ export default defineLesson<S>({
     { caption: <><code>mix</code> con el blanco según el radio da la saturación: blanco en el centro, color puro en el borde. <code>pow(r, uPow)</code> cambia cómo crece.</>, state: { stage: 'final', focus: 'pow' }, duration: 6.5 },
     { caption: <>Con uPow = 0.4 el color llega enseguida; con 3, el centro se queda blanco.</>, state: { pow: 3 }, duration: 6, tween: 3 },
     { caption: <><code>floor(h · 8) / 8</code>: el tono en <b>escalones</b>. floor redondea para abajo.</>, state: { pow: 1, steps: 8, focus: 'floor' }, duration: 6 },
-    { caption: <><code>dot(color, (0.21, 0.72, 0.07))</code>: el brillo que percibimos. El amarillo queda mucho más claro que el azul, aunque los dos son "puros".</>, state: { steps: 0, gray: true, focus: 'dot' }, duration: 7 },
+    { caption: <><code>dot(color, (0.21, 0.72, 0.07))</code>: el brillo que percibimos. El amarillo (1, 1, 0) da 0.21 + 0.72 = 0.93 y el azul (0, 0, 1) solo 0.07, aunque los dos son "puros": el ojo es mucho más sensible al verde.</>, state: { steps: 0, gray: true, focus: 'dot' }, duration: 8 },
   ],
   comparisons: [
     { id: 'stage', label: 'Mostrar', options: STAGES.map((o) => ({ label: o.label, state: { stage: o.value } })) },
@@ -369,6 +474,40 @@ export default defineLesson<S>({
         { id: 'sum', label: 'Porque tiene más canales encendidos y dot los cuenta', why: 'Si pesaran igual, el amarillo sería el doble que el azul. Es mucho más que eso: 0.93 contra 0.07.' },
         { id: 'hue', label: 'Porque el amarillo es un color más saturado', why: 'Los dos son puros (saturados al máximo). La diferencia está en los pesos de dot.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'Un selector de color',
+      body: (
+        <>
+          La rueda de un color picker es esta lección al revés: del punto tocado, <code>atan</code> da el tono y <code>length</code> la saturación. Las mismas funciones existen en JS (<code>Math.atan2</code>, <code>Math.hypot</code>), así que la UI y el shader que la dibuja dan el mismo color.
+        </>
+      ),
+      code: 'const h = (Math.atan2(y, x) / (2 * Math.PI) + 1) % 1\nconst s = Math.min(Math.hypot(x, y), 1)',
+      Demo: ColorPicker,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Blanco y negro que respeta el brillo',
+      body: (
+        <>
+          Pasar una imagen a gris con el promedio deja el rojo, el verde y el azul iguales. Con <code>dot</code> y los pesos de luminancia (los mismos que usa <code>filter: grayscale(1)</code> en CSS) cada color queda tan claro como se percibe.
+        </>
+      ),
+      code: 'float y = dot(col, vec3(0.2126, 0.7152, 0.0722));\noutColor = vec4(vec3(y), 1.0);',
+      Demo: GrayScale,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'Fresnel: bordes que brillan',
+      body: (
+        <>
+          El brillo en el borde de un holograma, una burbuja o un escudo sale de <code>dot</code> entre la normal y la dirección a la cámara: vale 1 de frente y 0 en el borde. Se invierte, se recorta con <code>clamp</code> y <code>pow</code> lo afina a una línea.
+        </>
+      ),
+      code: 'vec3 n = normalize(vNormal), v = normalize(vViewDir);\nfloat facing = clamp(dot(n, v), 0.0, 1.0);\nfloat rim = pow(1.0 - facing, 3.0);\ncol += uRimColor * rim;',
     },
   ],
   video: { title: 'Colors (la rueda HSB)', source: 'The Book of Shaders, cap. 6', url: 'https://thebookofshaders.com/06/?lan=es' },

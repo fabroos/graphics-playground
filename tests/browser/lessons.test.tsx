@@ -55,6 +55,18 @@ for (const lesson of LESSONS as unknown as Lesson<Plain>[]) {
       })
     })
 
+    it('renderiza las demos de "¿Dónde se usa?"', () => {
+      for (const u of lesson.uses ?? []) {
+        if (!u.Demo) continue
+        const D = u.Demo
+        host ??= document.body.appendChild(document.createElement('div'))
+        root ??= createRoot(host)
+        act(() => root!.render(<div style={{ width: 560 }}><D /></div>))
+        expect(host.querySelector('svg, canvas'), u.title).not.toBeNull()
+        expect(host.querySelector('[data-gl-error]')?.textContent ?? null, u.title).toBeNull()
+      }
+    })
+
     it('renderiza cada desafío y su solución', () => {
       for (const ch of lesson.challenges) {
         const start = { ...lesson.initial, ...ch.setup }

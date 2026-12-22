@@ -1,9 +1,9 @@
 'use client'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { clipPolygon, createFramebuffer, drawTriangles, fan, rasterize, toScreen, type ClipVertex } from '@pg/gl/soft'
-import { Arrow, Dot, Plot2D, Polygon, Segment, Text } from '@/components/viz/plot2d'
+import { Arrow, Dot, Handle, Plot2D, Polygon, Segment, Text, usePlot } from '@/components/viz/plot2d'
 import { PixelGrid, PixelImage, type PixelRect } from '@/components/viz/pixels'
-import { Eq, PanelSection, Slider, V } from '@/components/viz/controls'
+import { DemoNote, Eq, PanelSection, Segmented, Slider, V } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { cn } from '@/lib/cn'
 import { defineLesson, type DemoProps } from '../types'
@@ -182,6 +182,59 @@ function Panel({ state: s, set, challenge }: DemoProps<S>) {
 
 const fullyInside = (s: S) => MODEL.every((p) => vertexShader(s, p).every((v) => Math.abs(v) <= 1))
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+const CSS_W = 28, CSS_H = 12
+/** ¿(x, y) cae adentro del triángulo? Los tres bordes tienen que dar el mismo signo. */
+function insideTri(t: number[][], x: number, y: number) {
+  const e = (a: number[], b: number[]) => (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])
+  const e0 = e(t[0], t[1]), e1 = e(t[1], t[2]), e2 = e(t[2], t[0])
+  return (e0 >= 0 && e1 >= 0 && e2 >= 0) || (e0 <= 0 && e1 <= 0 && e2 <= 0)
+}
+
+function Cells({ cells, k }: { cells: [number, number][]; k: number }) {
+  const { sx, sy } = usePlot()
+  const w = sx(1 / k) - sx(0)
+  return (
+    <g pointerEvents="none">
+      {cells.map(([i, j]) => (
+        <rect key={`${i},${j}`} x={sx(i / k) + 0.5} y={sy((j + 1) / k) + 0.5} width={w - 1} height={w - 1} fill={C.b} fillOpacity={0.5} />
+      ))}
+    </g>
+  )
+}
+
+/** El mismo triángulo con pixel ratio 1, 2 o 3: los vértices no cambian, los fragmentos se multiplican por k². */
+function PixelRatioCost() {
+  const [ratio, setRatio] = useState<'1' | '2' | '3'>('2')
+  const [tri, setTri] = useState<number[][]>([[2.5, 1.5], [24.5, 3.2], [10.5, 10.6]])
+  const k = Number(ratio)
+  const cells: [number, number][] = []
+  for (let j = 0; j < CSS_H * k; j++) for (let i = 0; i < CSS_W * k; i++) if (insideTri(tri, (i + 0.5) / k, (j + 0.5) / k)) cells.push([i, j])
+  const full = (1920 * 1080 * k * k) / 1e6
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-2 pt-3">
+        <Segmented size="sm" value={ratio} onChange={setRatio} options={[{ value: '1', label: 'pixel ratio 1' }, { value: '2', label: '2' }, { value: '3', label: '3' }]} />
+        <span className="font-mono text-[12px] text-zinc-600">
+          vertex shader: 3× · fragment shader: <b className="text-zinc-900">{cells.length}×</b>
+        </span>
+      </div>
+      <Plot2D view={{ x: [0, CSS_W], y: [0, CSS_H] }} width={560} height={240} grid={false} axes={false} ariaLabel="Un triángulo rasterizado con distintos pixel ratio">
+        <PixelGrid rect={{ x0: 0, y0: 0, x1: CSS_W, y1: CSS_H, cols: CSS_W * k, rows: CSS_H * k }} color="#ececef" />
+        <Cells cells={cells} k={k} />
+        <Polygon points={tri} stroke={C.ink} width={1.5} />
+        {tri.map((p, i) => (
+          <Handle key={i} at={p} color={C.ink} r={5} snap={0.1} onChange={(q) => setTri(tri.map((v, j) => (j === i ? [Math.max(0, Math.min(CSS_W, q[0])), Math.max(0, Math.min(CSS_H, q[1]))] : v)))} />
+        ))}
+      </Plot2D>
+      <DemoNote>
+        arrastrá los vértices · siempre 3 vértices; 1920×1080 con ratio {k} = {fmt(full, 1)} M de fragmentos por frame
+      </DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm02.01',
   module: 'm02',
@@ -200,7 +253,7 @@ export default defineLesson<S>({
     { caption: <>Todo empieza con <b>datos</b>: 3 vértices, cada uno con una posición y un color.</>, state: { ...initial, stage: 0, rot: 0, scale: 1, tx: 0, ty: 0 }, duration: 4.5 },
     { caption: <>El <b>vertex shader</b> corre una vez por vértice y lo ubica en pantalla. Acá: rotar, escalar y mover.</>, state: { stage: 1, rot: 15, scale: 1.3, tx: 0.45 }, duration: 5.5, tween: 3 },
     { caption: <><b>Ensamblado</b>: cada 3 vértices forman un triángulo.</>, state: { stage: 2 }, duration: 3.5 },
-    { caption: <><b>Clipping</b>: lo que sale de la pantalla se corta. Aparecen vértices nuevos (naranja) y el polígono se vuelve a partir en triángulos.</>, state: { stage: 3 }, duration: 6 },
+    { caption: <><b>Clipping</b>: lo que sale de la pantalla se corta. Acá un vértice sale por un borde: se cambia por <b>2 vértices nuevos</b> (naranja) sobre ese borde, el triángulo pasa a ser un cuadrilátero y se vuelve a partir en 2 triángulos.</>, state: { stage: 3 }, duration: 6.5 },
     { caption: <><b>Rasterización</b>: ¿qué centros de píxel caen adentro? Cada píxel cubierto es un <b>fragmento</b>.</>, state: { stage: 4 }, duration: 5.5 },
     { caption: <>El <b>fragment shader</b> corre una vez por fragmento. El color sale de <b>interpolar</b> los colores de los 3 vértices.</>, state: { stage: 5 }, duration: 5.5 },
     { caption: <><b>Salida</b>: el depth test compara con lo que ya había (el triángulo gris está atrás) y el resultado queda en el framebuffer.</>, state: { stage: 6 }, duration: 5.5 },
@@ -288,6 +341,39 @@ export default defineLesson<S>({
         { id: 'nearest', label: 'Del vértice más cercano', why: 'Eso daría 3 manchas de color plano, no un degradé.' },
         { id: 'random', label: 'El fragment shader los elige al azar', why: 'El fragment shader recibe valores interpolados; acá solo los devuelve.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'El costo de un hero 3D está en los píxeles',
+      body: (
+        <>
+          Un modelo de 20 000 vértices corre el vertex shader 20 000 veces; el fragment shader corre una vez <b>por píxel cubierto</b>. Con pixel ratio 2 (una notebook retina), un hero a pantalla completa en 1920×1080 son más de 8 millones de fragmentos por frame: 4 veces más que con ratio 1. Por eso se limita el pixel ratio.
+        </>
+      ),
+      code: 'renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))',
+      Demo: PixelRatioCost,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Cada pase de postprocesado pinta toda la pantalla',
+      body: (
+        <>
+          Bloom, grano, aberración cromática: cada pase dibuja un triángulo que tapa la pantalla y corre su fragment shader en <b>todos</b> los píxeles. Tres pases a 1080p suman unos 6 millones de fragmentos por frame, aunque la geometría sea de 3 vértices.
+        </>
+      ),
+      code: 'const composer = new EffectComposer(renderer)\ncomposer.addPass(new RenderPass(scene, camera))\ncomposer.addPass(new UnrealBloomPass(resolution, 1.2, 0.4, 0.85))',
+    },
+    {
+      tag: 'Juegos',
+      title: 'Pasto que se mueve sin tocar la CPU',
+      body: (
+        <>
+          Cien mil hojas de pasto con viento: moverlas desde JS sería recorrer 100 000 objetos por frame. El vertex shader ya corre una vez por vértice: desplaza la punta según el tiempo y la CPU solo actualiza un número (un uniform) por frame.
+        </>
+      ),
+      code: 'uniform float uTime;\n// vertex shader: la base (y = 0) queda quieta, la punta se mece\npos.x += sin(uTime * 2.0 + pos.z) * 0.15 * pos.y;',
     },
   ],
   video: { title: 'How do Video Game Graphics Work?', source: 'Branch Education', url: 'https://www.youtube.com/watch?v=C8YtdC8mxTU', youtubeId: 'C8YtdC8mxTU' },

@@ -1,7 +1,7 @@
 'use client'
-import type { ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Label3, Line3, Poly3, Scene3D, Dot3, type P3 } from '@/components/viz/scene3d'
-import { PanelSection, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Slider, Toggle } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { Mat4View, VecRow } from '@/components/viz/matrix'
 import { BOX_EDGES, chain, drawnAt, eyeOf, frustumView, HOUSE, HOUSE_EDGES, HOUSE_FACES, DOOR, modelMatrix, projMatrix, STAGES, viewMatrix, apply, aspectOf, type Rig, type V3 } from '@/lib/spaces'
@@ -240,7 +240,7 @@ function Panel({ state: s, set }: DemoProps<S>) {
   const c = chain(r, HOUSE[VI(s)])
   const st = s.stage
   const near = (a: number, b: number) => st >= a && st < b
-  const mtx = st < 1 ? { l: 'M', m: modelMatrix(r), note: 'modelo: escala, rota y traslada (T·R·S)', tone: (_r: number, col: number) => (col === 3 ? C.d : undefined) } : st < 2 ? { l: 'V', m: viewMatrix(r), note: 'vista: la inversa de la cámara', tone: (_r: number, col: number) => (col === 3 ? C.d : undefined) } : { l: 'P', m: projMatrix(r), note: 'proyección: la última fila copia −z en w', tone: (row: number) => (row === 3 ? C.a : undefined) }
+  const mtx = st < 1 ? { l: 'M', m: modelMatrix(r), note: 'modelo: escala, rota y traslada (T·R·S)', tone: (_r: number, col: number) => (col === 3 ? C.d : undefined) } : st < 2 ? { l: 'V', m: viewMatrix(r), note: 'vista: la inversa de la cámara', tone: (_r: number, col: number) => (col === 3 ? C.d : undefined) } : { l: 'P', m: projMatrix(r), note: 'proyección: la última fila copia −z en w (w = distancia a lo largo de la mirada)', tone: (row: number) => (row === 3 ? C.a : undefined) }
   return (
     <div className="space-y-4">
       <PanelSection title="El vértice amarillo, espacio por espacio">
@@ -337,6 +337,124 @@ export const W_DIST = (() => {
 })()
 const wOf = (s: S) => chain(rigOf(s), HOUSE[VI(s)]).clip[3]
 
+/* ---------------- ¿Dónde se usa? ---------------- */
+
+const HW = 560, HH = 280, HFOV = 40
+const PLANETS = [
+  { name: 'Marte', c: [-1.7, 0.45, 0.6], r: 0.45, color: C.a },
+  { name: 'Tierra', c: [0.3, 0.7, -0.9], r: 0.7, color: C.b },
+  { name: 'Luna', c: [1.6, 0.3, 1.1], r: 0.3, color: C.muted },
+  { name: 'Venus', c: [-0.2, 0.4, 1.9], r: 0.4, color: C.d },
+] as const
+const xf = (m: ArrayLike<number>, p: readonly number[], w = 1): [number, number, number, number] => [0, 1, 2, 3].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r] * w) as [number, number, number, number]
+const r1 = (v: number) => Math.round(v * 10) / 10
+/** La cámara que orbita: el mismo P · V de la lección. */
+function hoverCam(yaw: number) {
+  const d = 6.5, pitch = 0.42, t = [0, 0.3, 0.3]
+  const eye = [t[0] + d * Math.cos(pitch) * Math.sin(yaw), t[1] + d * Math.sin(pitch), t[2] + d * Math.cos(pitch) * Math.cos(yaw)]
+  const pv = mat4.multiply(mat4.create(), mat4.perspective(mat4.create(), (HFOV * Math.PI) / 180, HW / HH, 0.1, 50), mat4.lookAt(mat4.create(), eye, t, [0, 1, 0]))
+  return { pv, inv: mat4.invert(mat4.create(), pv)! }
+}
+/** Mundo → NDC (lo que hace vector.project(camera)), con la w para el tamaño. */
+const projectP = (pv: ArrayLike<number>, p: readonly number[]) => {
+  const c = xf(pv, p)
+  return { x: c[0] / c[3], y: c[1] / c[3], w: c[3] }
+}
+/** NDC del mouse → rayo en el mundo (lo que hace raycaster.setFromCamera), y la primera esfera que toca. */
+function pick(inv: ArrayLike<number>, nx: number, ny: number) {
+  const a = xf(inv, [nx, ny, -1]), b = xf(inv, [nx, ny, 1])
+  const o = [a[0] / a[3], a[1] / a[3], a[2] / a[3]]
+  const f = [b[0] / b[3], b[1] / b[3], b[2] / b[3]]
+  const len = Math.hypot(f[0] - o[0], f[1] - o[1], f[2] - o[2])
+  const d = [(f[0] - o[0]) / len, (f[1] - o[1]) / len, (f[2] - o[2]) / len]
+  let hit = -1, best = Infinity
+  PLANETS.forEach((s, i) => {
+    const oc = [o[0] - s.c[0], o[1] - s.c[1], o[2] - s.c[2]]
+    const bb = oc[0] * d[0] + oc[1] * d[1] + oc[2] * d[2]
+    const disc = bb * bb - (oc[0] ** 2 + oc[1] ** 2 + oc[2] ** 2 - s.r * s.r)
+    if (disc < 0) return
+    const t = -bb - Math.sqrt(disc)
+    if (t > 0 && t < best) [best, hit] = [t, i]
+  })
+  return { hit, t: best }
+}
+const YAW0 = 0.35
+/** El mouse arranca sobre la Tierra, un poco corrido del centro. */
+const PTR0 = (() => {
+  const p = projectP(hoverCam(YAW0).pv, PLANETS[1].c)
+  return [Math.round((p.x + 0.04) * 100) / 100, Math.round((p.y + 0.06) * 100) / 100] as [number, number]
+})()
+
+function HoverRay() {
+  const [yaw, setYaw] = useState(YAW0)
+  const [ptr, setPtr] = useState<[number, number]>(PTR0)
+  const drag = useRef(false)
+  const { pv, inv } = hoverCam(yaw)
+  const { hit, t } = pick(inv, ptr[0], ptr[1])
+  const toPx = (x: number, y: number) => [r1(((x + 1) / 2) * HW), r1(((1 - y) / 2) * HH)]
+  const balls = PLANETS.map((s, i) => ({ s, i, p: projectP(pv, s.c) })).sort((a, b) => b.p.w - a.p.w)
+  const k = HH / 2 / Math.tan((HFOV * Math.PI) / 360)
+  const grid: [number[], number[]][] = []
+  for (let i = -3; i <= 3; i++) grid.push([[i, 0, -3], [i, 0, 3]], [[-3, 0, i], [3, 0, i]])
+  const label = hit >= 0 ? projectP(pv, [PLANETS[hit].c[0], PLANETS[hit].c[1] + PLANETS[hit].r, PLANETS[hit].c[2]]) : null
+  const [mx, my] = toPx(ptr[0], ptr[1])
+  return (
+    <div>
+      <div className="relative">
+        <svg
+          viewBox={`0 0 ${HW} ${HH}`}
+          className="block w-full touch-none select-none"
+          role="img"
+          aria-label="Hover sobre esferas en 3D con un rayo desde el mouse"
+          style={{ cursor: hit >= 0 ? 'pointer' : 'crosshair' }}
+          onPointerDown={(e) => {
+            drag.current = true
+            e.currentTarget.setPointerCapture(e.pointerId)
+          }}
+          onPointerUp={() => (drag.current = false)}
+          onPointerMove={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            setPtr([((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1])
+            if (drag.current) setYaw((y) => y - e.movementX * 0.01)
+          }}
+        >
+          <rect width={HW} height={HH} fill="#fff" />
+          {grid.map(([a, b], i) => {
+            const pa = projectP(pv, a), pb = projectP(pv, b)
+            const [x1, y1] = toPx(pa.x, pa.y), [x2, y2] = toPx(pb.x, pb.y)
+            return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={C.faint} strokeWidth={1} />
+          })}
+          {balls.map(({ s, i, p }) => {
+            const [x, y] = toPx(p.x, p.y)
+            const rp = r1((s.r * k) / p.w)
+            return (
+              <g key={s.name}>
+                <circle cx={x} cy={y} r={rp} fill={s.color} opacity={hit === i ? 1 : 0.75} stroke={hit === i ? C.ink : 'none'} strokeWidth={2.5} />
+                <circle cx={r1(x - rp * 0.35)} cy={r1(y - rp * 0.35)} r={r1(rp * 0.28)} fill="#fff" opacity={0.35} />
+              </g>
+            )
+          })}
+          <g stroke={C.ink} strokeWidth={1.5} pointerEvents="none">
+            <line x1={mx - 9} x2={mx + 9} y1={my} y2={my} />
+            <line x1={mx} x2={mx} y1={my - 9} y2={my + 9} />
+          </g>
+        </svg>
+        {label && (
+          <div
+            className="pointer-events-none absolute -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-zinc-900 px-2 py-1 text-[11.5px] font-medium text-white shadow-sm"
+            style={{ left: `${r1(((label.x + 1) / 2) * 100)}%`, top: `calc(${r1(((1 - label.y) / 2) * 100)}% - 6px)` }}
+          >
+            {PLANETS[hit].name} <span className="font-mono text-zinc-400">· t = {fmt(t, 2)}</span>
+          </div>
+        )}
+      </div>
+      <DemoNote>
+        mové el mouse (arrastrá para girar) · pointer en NDC ({fmt(ptr[0], 2)}, {fmt(ptr[1], 2)}) → rayo → {hit >= 0 ? `toca ${PLANETS[hit].name}` : 'no toca nada'}
+      </DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm04.01',
   module: 'm04',
@@ -353,10 +471,10 @@ export default defineLesson<S>({
   Panel,
   steps: [
     { caption: <><b>Local</b>: la casa en sus propias coordenadas. El origen es el centro de la base y el vértice amarillo está en (0.5, 1.5, 0).</>, state: { ...initial }, duration: 5 },
-    { caption: <><b>× M</b> (modelo): escalar, rotar y trasladar la ubica en el <b>mundo</b>. Aparecen la cámara y su frustum, lo que la cámara puede ver.</>, state: { stage: 1, tx: 0.4, scale: 1.2 }, duration: 5.5, tween: 3 },
+    { caption: <><b>× M</b> (modelo): escalar, rotar y trasladar la ubica en el <b>mundo</b>. Aparecen la cámara y su frustum: lo que la cámara puede ver, entre el plano <b>near</b> (el corte más cercano) y el <b>far</b> (el más lejano).</>, state: { stage: 1, tx: 0.4, scale: 1.2 }, duration: 5.5, tween: 3 },
     { caption: <><b>× V</b> (vista): movemos <b>todo el mundo</b> para que la cámara quede en el origen mirando hacia −z. La cámara no se mueve: se mueve el mundo.</>, state: { stage: 2 }, duration: 6, tween: 3.5 },
-    { caption: <><b>× P</b> lleva a <b>clip</b> (4D: x, y, z, w) y la GPU <b>divide por w</b>. El frustum se convierte en el cubo NDC de −1 a 1: lo lejano se achica.</>, state: { stage: 3 }, duration: 6.5, tween: 4 },
-    { caption: <>Visto de costado: la casa quedó cerca del fondo del cubo. La <b>z de NDC no es lineal</b>: casi todo el rango se gasta cerca del plano near.</>, state: { oyaw: 1.57, opitch: 0.05 }, duration: 6, tween: 2 },
+    { caption: <><b>× P</b> lleva a <b>clip</b> (4D: x, y, z, w). Su última fila copia −z en w: <b>w es la distancia</b> del vértice a lo largo de la mirada. La GPU <b>divide por w</b> y el frustum se convierte en el cubo NDC de −1 a 1: lo lejano se achica.</>, state: { stage: 3 }, duration: 6.5, tween: 4 },
+    { caption: <>Visto de costado: la casa quedó cerca del fondo del cubo. La <b>z de NDC no es lineal</b> (va como 1/distancia): casi todo el rango se gasta cerca del plano near.</>, state: { oyaw: 1.57, opitch: 0.05 }, duration: 6, tween: 2 },
     { caption: <><b>Viewport</b>: x e y de NDC pasan a píxeles (0…{W}, 0…{H}); z queda como profundidad para el depth buffer.</>, state: { stage: 4, oyaw: 0.25, opitch: 0.3 }, duration: 5.5, tween: 3 },
     { caption: <>Si cambia la cámara, cambian <b>V</b> y todo lo que viene después. El vértice se mueve en pantalla sin que la casa se mueva en el mundo.</>, state: { camYaw: -0.4, fov: 35 }, duration: 5.5, tween: 3 },
     { caption: <>La cadena entera, de punta a punta. En un vertex shader es una línea: <code>gl_Position = P · V · M · posición</code>.</>, state: { stage: 0, oyaw: 1.35, opitch: 0.45, camYaw: 0.55, fov: 45 }, duration: 3, tween: 2 },
@@ -441,6 +559,27 @@ export default defineLesson<S>({
         { id: 'bug', label: 'Porque el near está mal configurado', why: 'Pasa con cualquier near > 0; achicar el near lo empeora.' },
         { id: 'ortho', label: 'Porque la cámara es ortográfica', why: 'En una proyección ortográfica (sin perspectiva: lo lejano no se achica), z sí es lineal. Es la perspectiva la que la deforma.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'Hover en 3D: del mouse a un rayo',
+      body: <>Para saber qué objeto está bajo el cursor se recorre la cadena <b>al revés</b>: píxel → NDC (de −1 a 1, con y para arriba) → con la inversa de P · V, un rayo en el mundo. El primer objeto que toca el rayo es el del hover.</>,
+      code: "pointer.x = (e.clientX / innerWidth) * 2 - 1\npointer.y = -(e.clientY / innerHeight) * 2 + 1\nraycaster.setFromCamera(pointer, camera)\nconst hit = raycaster.intersectObjects(scene.children)[0]",
+      Demo: HoverRay,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Un label HTML pegado a un punto 3D',
+      body: <>Hotspots de un configurador, nombres sobre un globo: el texto es HTML y el punto vive en 3D. <code>project(camera)</code> hace mundo → vista → clip → ÷ w y devuelve NDC; el viewport lo hacés vos, con la y dada vuelta porque en CSS crece hacia abajo.</>,
+      code: "mesh.getWorldPosition(p).project(camera) // NDC\nel.style.left = `${(p.x + 1) / 2 * innerWidth}px`\nel.style.top = `${(1 - p.y) / 2 * innerHeight}px`",
+    },
+    {
+      tag: 'Juegos',
+      title: 'La mira de un shooter está en (0, 0)',
+      body: <>En un FPS el disparo sale del centro de la pantalla, que en NDC es justo <b>(0, 0)</b> sin importar la resolución. El rayo de la mira es el mismo cálculo que el del mouse, con el puntero fijo en el centro.</>,
+      code: 'raycaster.setFromCamera(new THREE.Vector2(0, 0), camera)',
     },
   ],
   video: { title: 'Coordinate Systems', source: 'LearnOpenGL (artículo en inglés)', url: 'https://learnopengl.com/Getting-started/Coordinate-Systems' },

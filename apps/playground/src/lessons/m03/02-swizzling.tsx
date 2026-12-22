@@ -1,7 +1,8 @@
 'use client'
 import { Handle, Plot2D, Text } from '@/components/viz/plot2d'
-import { PanelSection, Segmented } from '@/components/viz/controls'
-import { fmt } from '@/components/viz/colors'
+import { DemoNote, PanelSection, Segmented } from '@/components/viz/controls'
+import { C, fmt } from '@/components/viz/colors'
+import { useState } from 'react'
 import { ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -80,6 +81,9 @@ function Panel({ state: s, set }: DemoProps<S>) {
       </PanelSection>
       <PanelSection title={`col.${written(s)}, cable por cable`}>
         <Wiring s={s} />
+        <p className="text-[12.5px] leading-snug text-zinc-500">
+          Tres letras dan un vec3. Con dos (<code className="font-mono">col.{written(s).slice(0, 2)}</code>) sería un vec2 = ({[0, 1].map((i) => fmt(c[IDX[s.sw[i]]], 2)).join(', ')}); con una, un float.
+        </p>
         <div className="flex items-center gap-2 font-mono text-[12px] text-zinc-600">
           <span className="h-4 w-4 rounded ring-1 ring-black/10" style={{ background: swatch(c) }} /> →
           <span className="h-4 w-4 rounded ring-1 ring-black/10" style={{ background: swatch(swizzle(c, s.sw)) }} />
@@ -112,6 +116,58 @@ const challenge = (id: string, sw: string, goal: React.ReactNode, hints: string[
   solution: { sw },
 })
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+const OC = 28, OR = 12, CELL = 20
+/** Una textura ORM de un piso de placas: r = oclusión (AO), g = rugosidad, b = metal. */
+function orm(i: number, j: number) {
+  const tx = Math.floor(i / 7), ty = Math.floor(j / 4)
+  const metal = (tx + ty) % 2 === 0 ? 1 : 0
+  const edge = Math.min(i % 7, 6 - (i % 7), j % 4, 3 - (j % 4))
+  const ao = edge === 0 ? 0.45 : edge === 1 ? 0.8 : 1
+  const scratch = (i + 2 * j) % 9 === 0
+  const rough = metal ? (scratch ? 0.85 : 0.2) : 0.7 + 0.1 * Math.sin(i * 1.7 + j * 2.3)
+  return [ao, rough, metal]
+}
+type Ch = 'rgb' | 'r' | 'g' | 'b'
+const CH_NAME = { r: 'aoMap (oclusión)', g: 'roughnessMap (rugosidad)', b: 'metalnessMap (metal)' }
+
+/** Una sola textura, tres mapas: cada uno lee su canal con un swizzle. */
+function OrmChannels() {
+  const [ch, setCh] = useState<Ch>('g')
+  const [hover, setHover] = useState<[number, number]>([9, 5])
+  const px = orm(hover[0], hover[1])
+  const shown = (c: number[]) => (ch === 'rgb' ? c : [c[IDX[ch]], c[IDX[ch]], c[IDX[ch]]])
+  return (
+    <div>
+      <svg
+        viewBox={`0 0 ${OC * CELL} ${OR * CELL}`}
+        className="block w-full touch-none select-none"
+        role="img"
+        aria-label="Textura ORM: tres datos empaquetados en los canales r, g y b"
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          const i = Math.floor(((e.clientX - r.left) / r.width) * OC), j = Math.floor(((e.clientY - r.top) / r.height) * OR)
+          if (i >= 0 && i < OC && j >= 0 && j < OR) setHover([i, j])
+        }}
+      >
+        {Array.from({ length: OC * OR }, (_, k) => {
+          const i = k % OC, j = Math.floor(k / OC)
+          return <rect key={k} x={i * CELL} y={j * CELL} width={CELL + 0.5} height={CELL + 0.5} fill={swatch(shown(orm(i, j)))} />
+        })}
+        <rect x={hover[0] * CELL} y={hover[1] * CELL} width={CELL} height={CELL} fill="none" stroke={C.a} strokeWidth={2.5} />
+      </svg>
+      <div className="flex flex-wrap items-center gap-3 px-4 pt-3">
+        <Segmented value={ch} onChange={setCh} size="sm" options={[{ value: 'rgb', label: 'tex.rgb' }, { value: 'r', label: 'tex.rrr' }, { value: 'g', label: 'tex.ggg' }, { value: 'b', label: 'tex.bbb' }]} />
+        <span className="font-mono text-[12px] text-zinc-600">{ch === 'rgb' ? 'los tres datos juntos: colores sin sentido' : CH_NAME[ch]}</span>
+      </div>
+      <DemoNote>
+        pasá el cursor · píxel = (r {fmt(px[0], 2)}, g {fmt(px[1], 2)}, b {fmt(px[2], 2)}) → oclusión, rugosidad y metal en un solo texel
+      </DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm03.02',
   module: 'm03',
@@ -128,7 +184,7 @@ export default defineLesson<S>({
   Panel,
   steps: [
     { caption: <><code>col</code> tiene tres componentes: r = u, g = v, b = 1 − u. Por eso las esquinas son azul, rojo, cian y amarillo.</>, state: { ...initial, focus: 'base' }, duration: 5.5 },
-    { caption: <>Después del punto elegís qué componentes leer. <code>col.rgb</code> es <code>col</code> tal cual: cada cable va derecho.</>, state: { focus: 'out' }, duration: 5 },
+    { caption: <>Después del punto elegís qué componentes leer. <code>col.rgb</code> es <code>col</code> tal cual: cada cable va derecho. El resultado tiene <b>tantas componentes como letras</b>: <code>col.rg</code> es un vec2 y <code>col.r</code>, un float.</>, state: { focus: 'out' }, duration: 6.5 },
     { caption: <><code>col.bgr</code> cruza el rojo con el azul. Mismo dibujo, colores intercambiados.</>, state: { sw: 'bgr' }, duration: 5 },
     { caption: <><code>col.gbr</code> rota los tres canales.</>, state: { sw: 'gbr' }, duration: 4.5 },
     { caption: <>Se pueden repetir: <code>col.rrr</code> pone el rojo en los tres canales. Ves el canal rojo solo, en gris.</>, state: { sw: 'rrr' }, duration: 5.5 },
@@ -173,6 +229,27 @@ export default defineLesson<S>({
         { id: 'rrr', label: 'col.rrr', why: 'Repetir está permitido (al leer).' },
         { id: 'zyx', label: 'col.zyx', why: 'Es un set solo (xyzw), en otro orden: vale.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Motores 3D',
+      title: 'Una textura, tres mapas',
+      body: <>Los modelos glTF guardan oclusión, rugosidad y metal en <b>una sola textura</b> (ORM): un dato por canal, un tercio de las lecturas y de la memoria. En three.js, el material lee la rugosidad de <code>.g</code> y el metal de <code>.b</code>.</>,
+      code: 'material.roughnessMap = material.metalnessMap = orm\n// three.js por dentro (simplificado):\nroughnessFactor *= texture(roughnessMap, vUv).g;\nmetalnessFactor *= texture(metalnessMap, vUv).b;',
+      Demo: OrmChannels,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Partículas guardadas en una textura',
+      body: <>Para mover 65 000 partículas en la GPU (GPGPU), cada píxel de una textura de 256 × 256 es una partícula: <code>.xyz</code> es su posición y <code>.w</code>, la vida que le queda. Un swizzle separa los datos sin costo.</>,
+      code: 'vec4 data = texture(uPositions, uv);\nvec3 pos = data.xyz;\nfloat life = data.w;',
+    },
+    {
+      tag: 'Juegos',
+      title: 'El piso es xz',
+      body: <>En 3D el piso es el plano xz (y apunta para arriba). Para leer la altura de un terreno o dibujar una grilla en el suelo, el shader toma <code>worldPos.xz</code> como si fueran uv.</>,
+      code: 'float h = texture(uHeightMap, worldPos.xz / uSize).r;',
     },
   ],
   video: { title: 'Color: vectores, swizzle y mezclas', source: 'The Book of Shaders, cap. 6 (en español)', url: 'https://thebookofshaders.com/06/?lan=es' },

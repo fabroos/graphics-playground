@@ -2,10 +2,11 @@
 import { mat4 } from '@pg/math'
 import { MeshStage, meshStateDiff, type Mesh, type MeshDef } from '@/components/viz/mesh'
 import { Plot2D, Segment, Dot } from '@/components/viz/plot2d'
-import { Eq, PanelSection, Segmented, Slider } from '@/components/viz/controls'
+import { DemoNote, Eq, PanelSection, Segmented, Slider } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
 import { ShaderCode, targetState } from '@/components/viz/shader'
 import { mulPoint } from '@/lib/meshes'
+import { useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 
 type Shape = 'cube' | 'cylinder'
@@ -403,6 +404,75 @@ const COUNT_GOAL = 100
 const cylVerts = (s: S) => stats({ ...s, shape: 'cylinder', weld: 'all' }).verts
 const LAST_U = 1 - 1 / 16
 
+/* ---------------- ¿Dónde se usa? ---------------- */
+
+const kb = (b: number) => (b >= 1048576 ? `${fmt(b / 1048576, 1)} MB` : `${fmt(b / 1024, 0)} KB`)
+const int = (n: number) => n.toLocaleString('es-AR')
+/** Un plano de n × n cuadrados (terreno, fondo ondulado): 32 bytes por vértice. */
+function gridStats(n: number) {
+  const tris = 2 * n * n
+  const soup = 6 * n * n
+  const verts = (n + 1) * (n + 1)
+  const big = verts > 65535
+  return { tris, soup, verts, big, soupBytes: soup * STRIDE, idxBytes: verts * STRIDE + soup * (big ? 4 : 2) }
+}
+
+function TerrainMemory() {
+  const [k, setK] = useState(7)
+  const n = 2 ** k
+  const g = gridStats(n)
+  const BW = 290
+  const bar = (b: number) => Math.max(2, (b / g.soupBytes) * BW)
+  const lines = Math.min(n, 16)
+  return (
+    <div>
+      <svg viewBox="0 0 560 210" className="block w-full select-none" role="img" aria-label="Memoria de un plano con y sin índices">
+        <rect width={560} height={210} fill="#fff" />
+        <g transform="translate(24 26)">
+          <rect width={150} height={150} fill="#f4f4f5" stroke="#a1a1aa" />
+          {Array.from({ length: lines - 1 }, (_, i) => {
+            const p = ((i + 1) / lines) * 150
+            return (
+              <g key={i} stroke="#a1a1aa" strokeWidth={0.75}>
+                <line x1={p} x2={p} y1={0} y2={150} />
+                <line y1={p} y2={p} x1={0} x2={150} />
+              </g>
+            )
+          })}
+          {Array.from({ length: 2 * lines - 1 }, (_, i) => {
+            // diagonales de cada cuadrado: y = x + c (en celdas), recortadas al plano
+            const c = i - (lines - 1), u = 150 / lines
+            const x0 = Math.max(0, -c), x1 = Math.min(lines, lines - c)
+            return <line key={`d${i}`} x1={x0 * u} y1={150 - (x0 + c) * u} x2={x1 * u} y2={150 - (x1 + c) * u} stroke="#a1a1aa" strokeWidth={0.75} />
+          })}
+          <text x={75} y={170} fontSize={11.5} textAnchor="middle" className="font-mono" fill="#52525b">
+            {n} × {n}
+          </text>
+        </g>
+        <g transform="translate(200 34)" className="font-mono" fontSize={11.5}>
+          <text y={0} fill="#52525b">sin índices · {int(g.soup)} vértices</text>
+          <rect y={8} width={bar(g.soupBytes)} height={18} rx={4} fill={C_SOUP} />
+          <text x={bar(g.soupBytes) + 6} y={21} fill="#18181b" fontWeight={600}>{kb(g.soupBytes)}</text>
+          <text y={62} fill="#52525b">con índices · {int(g.verts)} vértices + {int(g.soup)} índices</text>
+          <rect y={70} width={bar(g.idxBytes)} height={18} rx={4} fill={C_IDX} />
+          <text x={bar(g.idxBytes) + 6} y={83} fill="#18181b" fontWeight={600}>{kb(g.idxBytes)}</text>
+          <text y={122} fill={g.big ? '#b45309' : '#52525b'}>
+            índices en {g.big ? 'Uint32Array (4 bytes): más de 65 535 vértices' : 'Uint16Array (2 bytes)'}
+          </text>
+          <text y={144} fill="#18181b">
+            con índices ocupa {fmt(g.soupBytes / g.idxBytes, 1)}× menos
+          </text>
+        </g>
+      </svg>
+      <div className="px-4">
+        <Slider label="Resolución del plano" value={k} min={2} max={9} step={1} format={(v) => `${2 ** v} × ${2 ** v} cuadrados`} onChange={setK} />
+      </div>
+      <DemoNote>mové la resolución · {int(g.tris)} triángulos · 32 bytes por vértice (posición, normal, uv)</DemoNote>
+    </div>
+  )
+}
+const C_SOUP = '#e5484d', C_IDX = '#2f9e6b'
+
 export default defineLesson<S>({
   id: 'm04.06',
   module: 'm04',
@@ -425,7 +495,7 @@ export default defineLesson<S>({
     { caption: <>En la costura hay dos esquinas con la misma posición y la misma normal, pero una tiene u = 0 y la otra u = 1. Fundidas, la última franja va de u = {fmt(LAST_U, 2)} a u = 0: recorre la textura entera, al revés, apretada.</>, state: { focus: 'uv' }, duration: 7.5 },
     { caption: <>Con la uv en la clave, la costura queda <b>partida</b>: dos vértices en el mismo lugar. Esa es la regla: si cambia cualquier atributo, es otro vértice.</>, state: { weld: 'all', focus: 'key' }, duration: 6.5 },
     { caption: <>Fundiendo solo por posición, además, el borde de la tapa se funde con el costado: la normal queda inclinada y el borde se ve redondeado.</>, state: { weld: 'pos', focus: 'n' }, duration: 6.5 },
-    { caption: <>Sin índices todo se ve bien, pero cada vértice se guarda (y se procesa) una vez por triángulo. Compará los bytes en la tabla de memoria.</>, state: { weld: 'none', focus: '' }, duration: 6.5 },
+    { caption: <>Sin índices todo se ve bien, pero cada vértice se guarda (y se procesa) una vez por triángulo. Compará los bytes en la tabla de memoria: con la clave completa solo se duplican la costura y el borde de la tapa, y cada vértice del costado lo comparten 3 triángulos (en una malla suave típica, hasta 6).</>, state: { weld: 'none', focus: '' }, duration: 6.5 },
   ],
   comparisons: [
     { id: 'weld', label: 'Clave', options: WELDS.map((w) => ({ label: w.label, state: { weld: w.value } })) },
@@ -510,6 +580,26 @@ export default defineLesson<S>({
         { id: 'order', label: 'Para dibujar los triángulos en otro orden', why: 'Pueden reordenar, pero el punto es no repetir vértices.' },
         { id: 'nothing', label: 'Para nada: sin índices es igual', why: 'Sin índices se guarda y se procesa cada vértice una vez por triángulo.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'Cuánto pesa un terreno',
+      body: <>Un plano de 256 × 256 para un terreno o un fondo que ondula: sin índices, cada vértice interior se repite 6 veces. Con índices se guarda una vez, y la GPU puede reusar lo que el vertex shader ya calculó para ese índice.</>,
+      Demo: TerrainMemory,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'Blender dice 8 vértices, three.js dice 24',
+      body: <>Al exportar a glTF, cada esquina con normales distintas (un borde duro) o con dos uv (una costura) se parte en varios vértices. Por eso el conteo en el motor casi siempre es más alto que en el programa de modelado.</>,
+      code: 'mesh.geometry.attributes.position.count // 24, no 8\nmesh.geometry.index.count               // 36',
+    },
+    {
+      tag: 'Web',
+      title: 'mergeVertices funde solo lo idéntico',
+      body: <>Un STL llega sin índices y con una normal por cara. <code>mergeVertices</code> usa la tupla entera como clave: con esas normales no funde nada en los bordes. Se borra la normal, se funde por posición y se recalcula: queda suave. (Está en <code>three/addons/utils/BufferGeometryUtils.js</code>.)</>,
+      code: "geometry.deleteAttribute('normal')\ngeometry = mergeVertices(geometry)\ngeometry.computeVertexNormals()",
     },
   ],
   video: { title: 'Tutorial 9: VBO Indexing', source: 'opengl-tutorial.org (artículo en inglés)', url: 'https://www.opengl-tutorial.org/intermediate-tutorials/tutorial-9-vbo-indexing/' },

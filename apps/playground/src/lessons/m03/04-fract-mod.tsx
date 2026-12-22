@@ -1,10 +1,12 @@
 'use client'
 import { Handle, Plot2D, Text } from '@/components/viz/plot2d'
-import { PanelSection, Slider, Toggle } from '@/components/viz/controls'
-import { fmt } from '@/components/viz/colors'
-import { ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
+import { DemoNote, PanelSection, Slider, Toggle } from '@/components/viz/controls'
+import { C, fmt } from '@/components/viz/colors'
+import { LiveShader, ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
+import { useState } from 'react'
 import { fract, length, mix3, mod, smoothstep, step } from '@/lib/glsl'
 import { defineLesson, type DemoProps } from '../types'
+import { useTime } from '@/components/viz/frames'
 
 type S = { tiles: number; radius: number; fract: boolean; circle: boolean; checker: boolean; brick: boolean; probe: number[]; focus: string }
 const initial: S = { tiles: 4, radius: 0.3, fract: true, circle: true, checker: false, brick: false, probe: [0.42, 0.55], focus: '' }
@@ -73,6 +75,27 @@ function Panel({ state: s, set }: DemoProps<S>) {
           {!s.fract && <div className="text-zinc-400">(sin fract, f = st = {v2(f)})</div>}
         </div>
       </PanelSection>
+      {s.checker && <PanelSection title="mod con negativos">
+        <table className="w-full font-mono text-[12px] tabular-nums">
+          <thead>
+            <tr className="text-left text-[11px] text-zinc-400">
+              <th className="font-normal">x</th>
+              <th className="font-normal">mod(x, 2.0)</th>
+              <th className="font-normal">x % 2 (JS)</th>
+            </tr>
+          </thead>
+          <tbody className="text-zinc-700">
+            {[-2.5, -1, -0.5, 0.5, 1, 2.5].map((x) => (
+              <tr key={x} className={x < 0 ? 'font-semibold' : ''}>
+                <td>{fmt(x, 1)}</td>
+                <td>{fmt(mod(x, 2), 1)}</td>
+                <td>{fmt(x % 2, 1)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="text-[12.5px] leading-snug text-zinc-500">GLSL: mod(x, y) = x − y·floor(x / y). Con y &gt; 0 nunca es negativo.</p>
+      </PanelSection>}
       <PanelSection title="Controles">
         <Slider label="uTiles" value={s.tiles} min={1} max={10} step={1} format={(v) => fmt(v, Number.isInteger(v) ? 0 : 2)} onChange={(tiles) => set({ tiles, focus: 'scale' })} />
         <Slider label="uRadius" value={s.radius} min={0.05} max={0.6} step={0.01} onChange={(radius) => set({ radius, focus: 'circle' })} />
@@ -100,6 +123,110 @@ const pixelChallenge = (id: string, goal: React.ReactNode, setup: Partial<S>, t:
 
 const OFF = { fract: true, circle: false, checker: false, brick: false }
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+
+const STRIPES = `
+uniform float uTime;
+uniform float uCount;
+uniform float uSpeed;
+uniform float uFract;
+
+void main() {
+  float aspect = uResolution.x / uResolution.y;
+  float x = (vUv.x * aspect + vUv.y) * uCount / aspect - uTime * uSpeed;
+  float f = uFract > 0.5 ? fract(x) : x;
+  vec3 col = mix(vec3(0.24, 0.39, 0.87), vec3(0.50, 0.64, 1.00), step(0.5, f));
+  outColor = vec4(col, 1.0);
+}`
+
+/** Barra de carga "indeterminada": rayas que avanzan para siempre gracias a fract. */
+function StripesLoader() {
+  const t = useTime()
+  const [count, setCount] = useState(9)
+  const [speed, setSpeed] = useState(1.2)
+  const [useFract, setUseFract] = useState(true)
+  return (
+    <div>
+      <div className="px-6 pb-3 pt-6">
+        <div className="mb-2 flex justify-between text-[13px] text-zinc-600">
+          <span className="font-medium">Subiendo archivos…</span>
+          <span className="font-mono text-[12px] tabular-nums text-zinc-400">uTime = {fmt(t, 1)}</span>
+        </div>
+        <div role="img" aria-label="Barra de carga con rayas animadas" className="overflow-hidden rounded-full ring-1 ring-zinc-200">
+          <LiveShader body={STRIPES} uniforms={{ uTime: t, uCount: count, uSpeed: speed, uFract: useFract ? 1 : 0 }} width={560} height={40} />
+        </div>
+      </div>
+      <div className="grid gap-3 px-4 sm:grid-cols-2">
+        <Slider label="uCount (rayas)" value={count} min={2} max={20} step={1} format={(v) => fmt(v, 0)} onChange={setCount} />
+        <Slider label="uSpeed" value={speed} min={0} max={3} step={0.1} format={(v) => fmt(v, 1)} onChange={setSpeed} />
+      </div>
+      <div className="px-4">
+        <Toggle label="fract(x)" value={useFract} onChange={setUseFract} />
+      </div>
+      <DemoNote>{useFract ? 'step(0.5, fract(x)): el tiempo crece sin parar, fract lo vuelve a 0..1 una y otra vez' : 'sin fract, x se va a negativo y queda un solo corte que se escapa: la barra se apaga'}</DemoNote>
+    </div>
+  )
+}
+
+const GW = 560, GH = 220, GS = 28
+const TONE = [C.b, C.d, '#a1a1aa']
+
+/** Lienzo infinito: los puntos salen de fract(p + offset); la columna, de floor y mod. */
+function InfiniteGrid() {
+  const [o, setO] = useState<[number, number]>([-6.4, -2.3])
+  const [jsMod, setJsMod] = useState(false)
+  const [drag, setDrag] = useState<[number, number] | null>(null)
+  const fx = fract(o[0]), fy = fract(o[1])
+  const dots = []
+  for (let j = 0; j <= GH / GS + 1; j++)
+    for (let i = 0; i <= GW / GS + 1; i++) {
+      const cx = Math.floor(o[0]) + i, cy = Math.floor(o[1]) + j
+      const k = jsMod ? cx % 3 : mod(cx, 3)
+      dots.push({ key: `${i}.${j}`, x: (i - fx) * GS + GS / 2, y: (j - fy) * GS + GS / 2, color: TONE[k] ?? C.a, big: k < 0 || k === 0 })
+    }
+  const zeroX = (-o[0]) * GS
+  return (
+    <div>
+      <svg
+        viewBox={`0 0 ${GW} ${GH}`}
+        className="block w-full cursor-grab touch-none select-none active:cursor-grabbing"
+        role="img"
+        aria-label="Lienzo infinito de puntos que se arrastra"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          setDrag([e.clientX, e.clientY])
+        }}
+        onPointerMove={(e) => {
+          if (!drag) return
+          const k = GW / e.currentTarget.getBoundingClientRect().width / GS
+          setO([o[0] - (e.clientX - drag[0]) * k, o[1] - (e.clientY - drag[1]) * k])
+          setDrag([e.clientX, e.clientY])
+        }}
+        onPointerUp={() => setDrag(null)}
+      >
+        <rect width={GW} height={GH} fill="#fff" />
+        {zeroX > 0 && zeroX < GW && (
+          <>
+            <line x1={zeroX} x2={zeroX} y1={0} y2={GH} stroke={C.ink} strokeDasharray="4 4" opacity={0.4} />
+            <text x={zeroX - 6} y={14} fontSize={11} textAnchor="end" fill={C.muted} fontFamily="var(--font-mono)">celdas &lt; 0</text>
+            <text x={zeroX + 6} y={14} fontSize={11} fill={C.muted} fontFamily="var(--font-mono)">celdas ≥ 0</text>
+          </>
+        )}
+        {dots.map((d) => (
+          <circle key={d.key} cx={d.x} cy={d.y} r={d.big ? 4.5 : 2.5} fill={d.color} />
+        ))}
+      </svg>
+      <div className="px-4 pt-2">
+        <Toggle label="Usar el % de JavaScript en vez de mod" value={jsMod} onChange={setJsMod} />
+      </div>
+      <DemoNote>
+        arrastrá el lienzo · offset = ({fmt(o[0], 2)}, {fmt(o[1], 2)}) → fract = ({fmt(fx, 2)}, {fmt(fy, 2)}) · color = {jsMod ? 'cx % 3: a la izquierda del 0 da negativos y el patrón se rompe' : 'mod(cx, 3.0): azul, naranja, gris, también en negativo'}
+      </DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm03.04',
   module: 'm03',
@@ -120,6 +247,7 @@ export default defineLesson<S>({
     { caption: <><code>fract(st)</code> se queda con la parte decimal: 0 → 1, 0 → 1… El gradiente se repite en cada celda.</>, state: { fract: true, focus: 'fract' }, duration: 5.5 },
     { caption: <>Cada píxel solo ve su <code>f</code>, que va de 0 a 1 en cada celda. Un círculo en (0.5, 0.5) aparece en <b>todas</b> las celdas a la vez.</>, state: { circle: true, focus: 'circle' }, duration: 6 },
     { caption: <><code>floor(st)</code> es el número de celda. <code>mod(cell.x + cell.y, 2.0)</code> alterna 0 y 1: un tablero.</>, state: { checker: true, focus: 'checker' }, duration: 6 },
+    { caption: <><code>mod(x, y)</code> = x − y·floor(x / y). Con negativos, floor redondea hacia abajo: <code>mod(−1.0, 2.0)</code> = −1 − 2·(−1) = <b>1.0</b>. El <code>%</code> de JavaScript da −1. Por eso el patrón no se rompe cuando las coordenadas pasan a negativo (tabla en el panel).</>, state: { focus: 'checker' }, duration: 7.5 },
     { caption: <>En las filas impares <code>mod(st.y, 2.0)</code> es ≥ 1: correrlas media celda da ladrillos.</>, state: { brick: true, focus: 'brick' }, duration: 5.5 },
     { caption: <>Todo escala con un solo número.</>, state: { tiles: 8, radius: 0.22, focus: 'scale' }, duration: 4.5 },
   ],
@@ -146,7 +274,7 @@ export default defineLesson<S>({
     {
       id: 'neg',
       prompt: 'En GLSL, ¿cuánto vale mod(-1.0, 2.0)?',
-      step: 4,
+      step: 5,
       options: [
         { id: 'one', label: '1.0', correct: true, why: 'GLSL define mod(x, y) = x − y·floor(x/y) = −1 − 2·(−1) = 1.' },
         { id: 'minus', label: '−1.0', why: 'Eso da el % de JavaScript o de C. El mod de GLSL nunca es negativo si y > 0.' },
@@ -172,6 +300,28 @@ export default defineLesson<S>({
         { id: 'aa', label: 'Para suavizar los bordes', why: 'Para eso se usa smoothstep.' },
         { id: 'rep', label: 'Para repetir el patrón', why: 'La repetición la da fract; floor da el número de celda.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'La barra de carga con rayas',
+      body: <>Una barra "indeterminada" no sabe cuánto falta: muestra rayas que avanzan para siempre. El tiempo crece sin límite, pero <code>fract</code> lo vuelve a 0..1 en cada raya, así que el patrón nunca se termina. Lo mismo vale para marquesinas y fondos que se desplazan.</>,
+      code: 'float x = (vUv.x + vUv.y) * uCount - uTime * uSpeed;\nfloat s = step(0.5, fract(x));\noutColor = vec4(mix(colA, colB, s), 1.0);',
+      Demo: StripesLoader,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Un lienzo infinito',
+      body: <>Los fondos de puntos de las herramientas de diseño (y los pisos con grilla en 3D) no guardan puntos: cada píxel hace <code>fract(p + offset)</code> y sabe dónde está dentro de su celda. <code>floor</code> da la celda y <code>mod</code> alterna colores, incluso con coordenadas negativas.</>,
+      code: 'vec2 g = (vUv * uResolution + uOffset) / 28.0;\nfloat pt = 1.0 - step(0.1, length(fract(g) - 0.5));\nfloat tone = mod(floor(g.x), 3.0);',
+      Demo: InfiniteGrid,
+    },
+    {
+      tag: 'Juegos',
+      title: 'Un sprite sheet en loop',
+      body: <>Un personaje que camina son 8 cuadros en fila dentro de una sola textura. <code>floor(uTime * 12.0)</code> cuenta cuadros a 12 por segundo y <code>mod(…, 8.0)</code> vuelve a empezar después del último: el shader corre la uv al cuadro que toca.</>,
+      code: 'float frame = mod(floor(uTime * 12.0), 8.0);\nvec2 uv = vec2((vUv.x + frame) / 8.0, vUv.y);\noutColor = texture(uSheet, uv);',
     },
   ],
   video: { title: 'Patterns: fract, floor y mod', source: 'The Book of Shaders, cap. 9 (en inglés)', url: 'https://thebookofshaders.com/09/' },

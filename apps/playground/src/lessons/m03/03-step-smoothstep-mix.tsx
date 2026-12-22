@@ -1,8 +1,9 @@
 'use client'
 import { Handle, Plot2D, Segment, Text } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
-import { ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
+import { LiveShader, ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
+import { useState } from 'react'
 import { mix3, smoothstep, step } from '@/lib/glsl'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -119,6 +120,89 @@ const pixelChallenge = (id: string, goal: React.ReactNode, setup: Partial<S>, t:
   solution,
 })
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+const REVEAL = `
+uniform float uProgress;
+uniform float uSoft;
+
+vec3 imageA(vec2 uv) {
+  float r = length((uv - vec2(0.7, 0.6)) * vec2(2.3, 1.0));
+  return mix(vec3(1.0, 0.62, 0.30), vec3(0.55, 0.12, 0.25), smoothstep(0.1, 0.9, r));
+}
+vec3 imageB(vec2 uv) {
+  float rings = 0.5 + 0.5 * sin(length((uv - vec2(0.3, 0.4)) * vec2(2.3, 1.0)) * 28.0);
+  return mix(vec3(0.05, 0.10, 0.25), vec3(0.20, 0.55, 0.90), rings * (1.0 - uv.y * 0.6));
+}
+
+void main() {
+  float x = (vUv.x + vUv.y * 0.25) / 1.25;
+  float p = mix(-uSoft, 1.0 + uSoft, uProgress);
+  float m = 1.0 - smoothstep(p - uSoft, p + uSoft, x);
+  outColor = vec4(mix(imageA(vUv), imageB(vUv), m), 1.0);
+}`
+
+/** Transición entre dos imágenes: el progreso del scroll mueve el borde de un smoothstep. */
+function ScrollReveal() {
+  const [progress, setProgress] = useState(0.45)
+  const [soft, setSoft] = useState(0.08)
+  return (
+    <div>
+      <div role="img" aria-label="Transición entre dos imágenes con un borde de smoothstep">
+        <LiveShader body={REVEAL} uniforms={{ uProgress: progress, uSoft: soft }} width={560} height={240} />
+      </div>
+      <div className="grid gap-3 px-4 pt-3 sm:grid-cols-2">
+        <Slider label="Progreso del scroll" value={progress} min={0} max={1} step={0.01} onChange={setProgress} />
+        <Slider label="uSoft (ancho del borde)" value={soft} min={0} max={0.3} step={0.01} onChange={setSoft} />
+      </div>
+      <DemoNote>m = 1 − smoothstep(p − uSoft, p + uSoft, x) · mix(A, B, m) · con uSoft = 0 es un step: corte duro</DemoNote>
+    </div>
+  )
+}
+
+const FOG = [0.86, 0.89, 0.93]
+const PILLAR = [0.15, 0.22, 0.45]
+const DEPTHS = [3, 5, 7, 10, 14, 19, 26]
+
+/** Niebla como en three.js: cada objeto se mezcla con el color de la niebla según su profundidad. */
+function FogDemo() {
+  const [near, setNear] = useState(4)
+  const [far, setFar] = useState(24)
+  const W = 560, H = 220, HORIZON = 70, F = 170, GROUND = 175
+  const css = (c: number[]) => `rgb(${c.map((x) => Math.round(x * 255)).join(',')})`
+  const factor = (z: number) => smoothstep(near, Math.max(near + 0.01, far), z)
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full select-none" role="img" aria-label="Un pasillo de columnas que se pierde en la niebla según la distancia">
+        <rect width={W} height={GROUND} fill={css(FOG)} />
+        <polygon points={`0,${GROUND} ${W},${GROUND} ${W / 2 + 4},${HORIZON} ${W / 2 - 4},${HORIZON}`} fill={css(mix3([0.55, 0.6, 0.55], FOG, 0.45))} />
+        {[...DEPTHS].reverse().map((z) => {
+          const k = F / z, w = 0.55 * k
+          const col = css(mix3(PILLAR, FOG, factor(z)))
+          return [-1, 1].map((side) => (
+            <rect key={`${z}${side}`} x={W / 2 + side * 2.6 * k - w / 2} y={HORIZON - 1.1 * k} width={w} height={2.2 * k} rx={w * 0.12} fill={col} />
+          ))
+        })}
+        <rect y={GROUND} width={W} height={H - GROUND} fill="#fff" />
+        {DEPTHS.map((z, i) => {
+          const x = 10 + i * 79
+          return (
+            <g key={z} fontFamily="var(--font-mono)" fontSize={10.5}>
+              <rect x={x} y={GROUND + 13} width={12} height={12} rx={2} fill={css(mix3(PILLAR, FOG, factor(z)))} stroke="#d4d4d8" />
+              <text x={x + 17} y={GROUND + 23} fill="#3f3f46">{z} → {fmt(factor(z), 2)}</text>
+            </g>
+          )
+        })}
+      </svg>
+      <div className="grid gap-3 px-4 pt-3 sm:grid-cols-2">
+        <Slider label="fog.near" value={near} min={0} max={20} step={0.5} format={(v) => fmt(v, 1)} onChange={(v) => setNear(Math.min(v, far - 0.5))} />
+        <Slider label="fog.far" value={far} min={4} max={40} step={0.5} format={(v) => fmt(v, 1)} onChange={(v) => setFar(Math.max(v, near + 0.5))} />
+      </div>
+      <DemoNote>mové near y far · abajo, profundidad z → smoothstep(near, far, z): 0 = sin niebla, 1 = se pierde</DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm03.03',
   module: 'm03',
@@ -138,7 +222,7 @@ export default defineLesson<S>({
     { caption: <><code>mix(a, b, f)</code> = a·(1 − f) + b·f. Con f = 0 sale a (azul); con f = 1 sale b (naranja); en el medio, la mezcla.</>, state: { focus: 'mix' }, duration: 5.5 },
     { caption: <><code>step(0.5, x)</code> vale 0 antes del borde y 1 después. Un corte duro, sin intermedios.</>, state: { fn: 'step', e0: 0.5, focus: 'f' }, duration: 5 },
     { caption: <>Mover el borde mueve el corte.</>, state: { e0: 0.25 }, duration: 3.5 },
-    { caption: <><code>smoothstep(0.3, 0.7, x)</code>: 0 antes de 0.3, 1 después de 0.7 y una curva suave en el medio.</>, state: { fn: 'smooth', e0: 0.3, e1: 0.7 }, duration: 5.5 },
+    { caption: <><code>smoothstep(0.3, 0.7, x)</code>: 0 antes de 0.3, 1 después de 0.7 y una curva suave en el medio. La curva es <b>simétrica</b>: justo a mitad de camino entre los bordes (x = 0.5) vale 0.5 (mirá los valores en el panel).</>, state: { fn: 'smooth', e0: 0.3, e1: 0.7 }, duration: 7 },
     { caption: <>Con los bordes muy juntos se parece a step, pero sin escalones: así se suavizan los bordes de las formas (antialiasing).</>, state: { e0: 0.47, e1: 0.53 }, duration: 5.5 },
     { caption: <><code>1.0 − smoothstep(...)</code> la da vuelta. Poner uEdge0 &gt; uEdge1 para lograrlo <b>no está definido</b> en GLSL: cada GPU puede dar otra cosa.</>, state: { e0: 0.3, e1: 0.7, inv: true }, duration: 6.5 },
   ],
@@ -192,6 +276,28 @@ export default defineLesson<S>({
         { id: 'fast', label: 'Porque smoothstep es más rápida', why: 'Es un poco más cara que step; se usa por cómo se ve.' },
         { id: 'req', label: 'Porque step no funciona en WebGL', why: 'step funciona perfecto: el problema es el borde serruchado.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'Transiciones que siguen al scroll',
+      body: <>Una imagen que se revela sobre otra mientras scrolleás: ScrollTrigger da el progreso (0 a 1), el shader lo usa como borde de un <code>smoothstep</code> y <code>mix</code> elige qué imagen se ve en cada píxel. El ancho del borde decide si el corte es duro o un fundido.</>,
+      code: "ScrollTrigger.create({ trigger: '.hero',\n  onUpdate: (self) => (uniforms.uProgress.value = self.progress) })\nfloat m = 1.0 - smoothstep(uProgress - uSoft, uProgress + uSoft, vUv.x);\noutColor = mix(texture(uA, vUv), texture(uB, vUv), m);",
+      Demo: ScrollReveal,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'La niebla de three.js',
+      body: <>Con <code>scene.fog = new THREE.Fog(color, near, far)</code>, cada píxel calcula cuánta niebla le toca con un smoothstep entre near y far, y la mezcla con mix. Lo de antes de near queda intacto; lo de después de far, del color de la niebla.</>,
+      code: '// three.js, fog_fragment (por dentro):\nfloat fogFactor = smoothstep(fogNear, fogFar, vFogDepth);\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);',
+      Demo: FogDemo,
+    },
+    {
+      tag: 'Juegos',
+      title: 'La barra de vida que se pone roja',
+      body: <>La barra va de verde a rojo según la vida: <code>mix(rojo, verde, vida)</code>. Con un <code>step</code> se recorta el largo de la barra, y con <code>smoothstep</code> el borde del relleno queda suave en vez de serruchado.</>,
+      code: 'vec3 col = mix(vec3(0.9, 0.2, 0.2), vec3(0.2, 0.8, 0.3), uHealth);\nfloat fill = 1.0 - step(uHealth, vUv.x);',
     },
   ],
   video: { title: 'Shaping functions: step, smoothstep, mix', source: 'The Book of Shaders, cap. 5 (en español)', url: 'https://thebookofshaders.com/05/?lan=es' },

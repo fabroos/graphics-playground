@@ -1,9 +1,10 @@
 'use client'
 import { MeshStage, meshStateDiff, type Mesh, type MeshDef } from '@/components/viz/mesh'
 import { Arrow, Dot, Handle, Plot2D, Polygon, Segment, Text } from '@/components/viz/plot2d'
-import { Eq, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, Eq, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
 import { ShaderCode, targetState } from '@/components/viz/shader'
+import { useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 
 type P2 = [number, number]
@@ -111,6 +112,8 @@ function isoLine(s: S, k: 0 | 1 | 2, t: number): [P2, P2] {
   }
   return [w(-6), w(7)]
 }
+/** Qué significa cada peso negativo: de qué lado se salió P. */
+const OUT_SIDE = ['α < 0 (cruzó BC, lejos de A)', 'β < 0 (cruzó AC, lejos de B)', 'γ < 0 (cruzó AB, lejos de C)']
 const ISO_T = [-1, -0.75, -0.5, -0.25, 0.25, 0.5, 0.75, 1.25, 1.5, 1.75]
 
 function Overlay({ s, set, challenge }: { s: S; set: DemoProps<S>['set']; challenge: DemoProps<S>['challenge'] }) {
@@ -156,7 +159,7 @@ function Overlay({ s, set, challenge }: { s: S; set: DemoProps<S>['set']; challe
       <Handle at={s.P} color="#18181b" r={6} label="P" onChange={(p) => set({ P: clampView(p), focus: 'areas' })} />
       {!inside && (
         <Text at={[-1.44, 0.9]} size={12} color="#b91c1c">
-          P está afuera: hay un peso negativo
+          {`P está afuera: ${OUT_SIDE.filter((_, k) => [a, b, c][k] < 0).join(' y ')}`}
         </Text>
       )}
     </Plot2D>
@@ -236,6 +239,67 @@ const diffWire = (s: S) => meshStateDiff(mesh, s, { ...s, ...WIRE_T })
 const CENTROID: P2 = [r2((A0[0] + B0[0] + C0[0]) / 3), r2((A0[1] + B0[1] + C0[1]) / 3)]
 const near = (k: number): P2 => clampView(fromBary(initial, [k, (1 - k) / 2, (1 - k) / 2]))
 
+/* ---------------- ¿Dónde se usa? ---------------- */
+
+/** Un terreno chico visto desde arriba: 4 × 3 vértices con altura, 12 triángulos. */
+const TV: { p: P2; h: number }[] = [
+  [-2.4, -1.2, 0.2], [-0.8, -1.25, 0.5], [0.85, -1.15, 0.3], [2.4, -1.2, 0.1],
+  [-2.35, 0.05, 0.6], [-0.7, -0.1, 1.8], [0.75, 0.15, 1.1], [2.35, -0.05, 0.4],
+  [-2.4, 1.2, 0.3], [-0.85, 1.15, 0.9], [0.8, 1.25, 2.2], [2.4, 1.2, 0.8],
+].map(([x, y, h]) => ({ p: [x, y] as P2, h }))
+const TT: [number, number, number][] = []
+for (let j = 0; j < 2; j++)
+  for (let i = 0; i < 3; i++) {
+    const a = j * 4 + i
+    TT.push([a, a + 1, a + 5], [a, a + 5, a + 4])
+  }
+const hColor = (h: number) => {
+  const t = Math.min(1, h / 2.2)
+  return `rgb(${Math.round(120 + 110 * t)},${Math.round(175 - 20 * t)},${Math.round(110 - 30 * t)})`
+}
+
+function TerrainHeight() {
+  const [P, setP] = useState<P2>([0.35, 0.25])
+  let found = -1, w: [number, number, number] = [0, 0, 0]
+  TT.forEach((t, i) => {
+    const b = bary({ A: TV[t[0]].p, B: TV[t[1]].p, C: TV[t[2]].p }, P)
+    if (found < 0 && b.every((x) => x >= -1e-9)) [found, w] = [i, b]
+  })
+  const tri = found >= 0 ? TT[found] : null
+  const h = tri ? w[0] * TV[tri[0]].h + w[1] * TV[tri[1]].h + w[2] * TV[tri[2]].h : 0
+  return (
+    <div>
+      <Plot2D view={{ x: [-2.8, 2.8], y: [-1.4, 1.4] }} width={560} height={280} axes={false} grid={false} ariaLabel="La altura del jugador sobre un terreno de triángulos">
+        {TT.map((t, i) => (
+          <Polygon key={i} points={t.map((k) => TV[k].p)} fill={hColor((TV[t[0]].h + TV[t[1]].h + TV[t[2]].h) / 3)} stroke="#fff" width={1.5} opacity={i === found ? 1 : 0.55} />
+        ))}
+        {tri && <Polygon points={tri.map((k) => TV[k].p)} stroke="#18181b" width={2} />}
+        {tri && tri.map((k, j) => <Segment key={j} a={P} b={TV[k].p} color="#18181b" width={1} dashed />)}
+        {TV.map((v, k) => (
+          <g key={k}>
+            <Dot at={v.p} r={3.5} color="#18181b" />
+            <Text at={v.p} dx={k % 4 === 3 ? -6 : 6} dy={k < 4 ? 14 : -7} anchor={k % 4 === 3 ? 'end' : 'start'} size={11} color={tri?.includes(k) ? '#18181b' : '#52525b'} weight={tri?.includes(k) ? 700 : 500}>
+              {`h ${fmt(v.h, 1)}`}
+            </Text>
+          </g>
+        ))}
+        <Handle at={P} color="#d97706" r={7} snap={0.02} onChange={(p) => setP([Math.max(-2.7, Math.min(2.7, p[0])), Math.max(-1.35, Math.min(1.35, p[1]))])} />
+        {tri && (
+          <Text at={P} dx={12} dy={-12} size={12.5} color="#b45309" weight={700}>
+            {`altura ${fmt(h, 2)}`}
+          </Text>
+        )}
+      </Plot2D>
+      <DemoNote>
+        arrastrá al jugador ·{' '}
+        {tri
+          ? `pesos (${fmt(w[0], 2)}, ${fmt(w[1], 2)}, ${fmt(w[2], 2)}) → altura = ${fmt(w[0], 2)}·${fmt(TV[tri[0]].h, 1)} + ${fmt(w[1], 2)}·${fmt(TV[tri[1]].h, 1)} + ${fmt(w[2], 2)}·${fmt(TV[tri[2]].h, 1)} = ${fmt(h, 2)}`
+          : 'fuera del terreno: ningún triángulo tiene los tres pesos ≥ 0'}
+      </DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm04.08',
   module: 'm04',
@@ -256,7 +320,7 @@ export default defineLesson<S>({
     { caption: <>En A mismo, α = 1 y los otros dos valen 0. En el centroide, los tres valen 1/3.</>, state: { P: CENTROID }, duration: 5.5, tween: 2 },
     { caption: <>Las rectas donde α no cambia son <b>paralelas al lado BC</b>. Con los tres pesos sale una grilla propia del triángulo.</>, state: { iso: true, areas: false }, duration: 6.5 },
     { caption: <>Como α = 1 − β − γ, alcanzan dos números: <b>P = A + β·(B − A) + γ·(C − A)</b>. Son ejes con origen en A, torcidos según el triángulo.</>, state: { frame: true, P: clampView(fromBary(initial, [0.25, 0.45, 0.3])), focus: 'frame' }, duration: 7, tween: 2 },
-    { caption: <>Afuera también funciona, pero algún peso queda <b>negativo</b>. "Adentro" es exactamente "los tres ≥ 0": el test del rasterizador.</>, state: { P: clampView(fromBary(initial, [0.7, -0.35, 0.65])) }, duration: 6.5, tween: 2 },
+    { caption: <>Afuera también funciona, pero algún peso queda <b>negativo</b>. Acá β &lt; 0: P cruzó la recta AC y quedó del lado opuesto a B. "Adentro" es exactamente "los tres ≥ 0": el test del rasterizador.</>, state: { P: clampView(fromBary(initial, [0.7, -0.35, 0.65])) }, duration: 6.5, tween: 2 },
     { caption: <>Interpolar es usar los pesos: <b>color = α·cA + β·cB + γ·cC</b>. Lo mismo con uv, normales y cualquier varying (en 3D, con corrección de perspectiva).</>, state: { frame: false, iso: false, areas: true, P: CENTROID, fill: 'interp', focus: 'interp' }, duration: 7, tween: 1 },
     { caption: <>Con un atributo (1, 0, 0), (0, 1, 0), (0, 0, 1), el shader recibe (α, β, γ). Si el menor es chico, el píxel está cerca de un borde: un <b>wireframe</b> sin dibujar líneas.</>, state: { fill: 'none', wire: 0.08, areas: false, focus: 'wire' }, duration: 7, tween: 1 },
     { caption: <>Ojo: el grosor está en pesos, no en píxeles. En un triángulo más grande, el borde engorda (con <code>fwidth()</code> se puede pasar a píxeles).</>, state: { A: [-1.4, -0.9], B: [1.4, -0.8], C: [0.1, 0.95] }, duration: 6, tween: 2 },
@@ -341,6 +405,26 @@ export default defineLesson<S>({
         { id: 'half', label: '(0.5, 0.5)', why: 'α = 0.5, pero A tiene uv (0, 0): no suma nada.' },
         { id: 'swap', label: '(0.3, 0.2)', why: 'β multiplica a B, que tiene u = 1: u = β.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Juegos',
+      title: '¿A qué altura está el jugador?',
+      body: <>Para apoyar un personaje sobre un terreno de triángulos: se busca el triángulo donde los tres pesos son ≥ 0 (el mismo test del rasterizador) y la altura es la mezcla de las de sus vértices. Lo mismo sirve para interpolar cualquier dato: temperatura, color, uv.</>,
+      Demo: TerrainHeight,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Un wireframe grueso y animable',
+      body: <>WebGL dibuja las líneas de 1 píxel, sin importar el <code>linewidth</code>. Con un atributo (1, 0, 0), (0, 1, 0), (0, 0, 1) por triángulo, el fragment shader sabe qué tan cerca está de un borde: bordes gruesos, suaves y animables, como los que se revelan en un hero. Con <code>fwidth()</code> el grosor queda en píxeles.</>,
+      code: 'float d = min(min(vBary.x, vBary.y), vBary.z);\nfloat edge = 1.0 - smoothstep(0.0, fwidth(d) * 1.5, d); // ~1.5 px\noutColor = vec4(mix(uFill, uLine, edge), 1.0);',
+    },
+    {
+      tag: 'Web',
+      title: 'Partículas sobre la superficie de un modelo',
+      body: <>Para que miles de partículas formen un logo 3D, <code>MeshSurfaceSampler</code> elige un triángulo (más chance a los más grandes) y dos pesos al azar u, v (si u + v &gt; 1, los refleja): el punto es A + u·(B − A) + v·(C − A). Está en <code>three/addons/math/MeshSurfaceSampler.js</code>.</>,
+      code: 'const sampler = new MeshSurfaceSampler(mesh).build()\nfor (let i = 0; i < count; i++) {\n  sampler.sample(p, n) // posición y normal\n}',
     },
   ],
   video: { title: 'Barycentric Coordinates', source: 'Scratchapixel (artículo en inglés)', url: 'https://www.scratchapixel.com/lessons/3d-basic-rendering/ray-tracing-rendering-a-triangle/barycentric-coordinates.html' },

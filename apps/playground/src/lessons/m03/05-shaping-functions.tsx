@@ -1,10 +1,12 @@
 'use client'
 import { Plot2D, Text } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider } from '@/components/viz/controls'
-import { fmt } from '@/components/viz/colors'
-import { ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
+import { DemoNote, PanelSection, Segmented, Slider } from '@/components/viz/controls'
+import { C, fmt } from '@/components/viz/colors'
+import { LiveShader, ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
+import { useState } from 'react'
 import { mix3, smoothstep } from '@/lib/glsl'
 import { defineLesson, type DemoProps } from '../types'
+import { useTime } from '@/components/viz/frames'
 
 type Fn = 'pow' | 'sin' | 'bump' | 'impulse'
 type S = { fn: Fn; k: number; focus: string }
@@ -97,6 +99,94 @@ const pixelChallenge = (id: string, goal: React.ReactNode, setup: Partial<S>, t:
   solution,
 })
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+
+const GSAP_NAME: Record<number, string> = { 2: 'power1.in', 3: 'power2.in', 4: 'power3.in', 5: 'power4.in' }
+
+/** Dos pelotas recorren lo mismo en el mismo tiempo: una con t, otra con pow(t, k). */
+function EasingRace() {
+  const time = useTime()
+  const [k, setK] = useState(3)
+  const t = Math.min(1, ((time / 2.4) % 1) * 1.3)
+  const e = Math.pow(t, k)
+  const G = { x: 24, y: 24, s: 150 }
+  const gx = (x: number) => G.x + x * G.s, gy = (y: number) => G.y + G.s - y * G.s
+  const curve = Array.from({ length: 41 }, (_, i) => `${gx(i / 40)},${gy(Math.pow(i / 40, k))}`).join(' ')
+  const TX0 = 230, TX1 = 530
+  const name = GSAP_NAME[Math.round(k * 10) / 10]
+  return (
+    <div>
+      <svg viewBox="0 0 560 200" className="block w-full select-none" role="img" aria-label="Easing con pow: dos pelotas, una lineal y otra con curva">
+        <rect width={560} height={200} fill="#fff" />
+        <rect x={G.x} y={G.y} width={G.s} height={G.s} fill="none" stroke={C.faint} />
+        <line x1={gx(0)} y1={gy(0)} x2={gx(1)} y2={gy(1)} stroke={C.muted} strokeDasharray="4 4" />
+        <polyline points={curve} fill="none" stroke={C.b} strokeWidth={2.5} />
+        <circle cx={gx(t)} cy={gy(e)} r={5} fill={C.b} />
+        <text x={G.x} y={G.y + G.s + 18} fontSize={11} fill={C.muted} fontFamily="var(--font-mono)">t →</text>
+        <text x={G.x + G.s} y={G.y + G.s + 18} fontSize={11} fill={C.b} textAnchor="end" fontFamily="var(--font-mono)">pow(t, {fmt(k, 1)})</text>
+        {[
+          { y: 70, v: t, c: C.muted, label: 'lineal: t' },
+          { y: 140, v: e, c: C.b, label: `pow(t, ${fmt(k, 1)})${name ? ` = ${name}` : ''}` },
+        ].map((r) => (
+          <g key={r.y}>
+            <line x1={TX0} x2={TX1} y1={r.y} y2={r.y} stroke={C.faint} strokeWidth={3} strokeLinecap="round" />
+            <text x={TX0} y={r.y - 16} fontSize={11.5} fill={r.c === C.muted ? '#52525b' : r.c} fontFamily="var(--font-mono)">{r.label}</text>
+            <circle cx={TX0 + r.v * (TX1 - TX0)} cy={r.y} r={10} fill={r.c} />
+          </g>
+        ))}
+      </svg>
+      <div className="px-4">
+        <Slider label="Exponente k" value={k} min={0.3} max={5} step={0.1} format={(v) => fmt(v, 1)} onChange={setK} />
+      </div>
+      <DemoNote>mové k · las dos llegan juntas (pow(1, k) = 1); cambia cómo reparten el camino · k &lt; 1 arranca rápido y frena</DemoNote>
+    </div>
+  )
+}
+
+const PULSE = `
+uniform float uTime;
+uniform float uMode;
+
+void main() {
+  float aspect = uResolution.x / uResolution.y;
+  vec2 p = (vUv * 2.0 - 1.0) * vec2(aspect, 1.0);
+  float s;
+  if (uMode < 0.5) {
+    s = sin(uTime * 2.0) * 0.5 + 0.5;
+  } else {
+    float x = fract(uTime * 0.9);
+    s = 10.0 * x * exp(1.0 - 10.0 * x);
+  }
+  float d = length(p) - (0.32 + 0.12 * s);
+  vec3 col = vec3(0.06, 0.05, 0.10);
+  col += vec3(1.0, 0.35, 0.45) * exp(-3.0 * max(d, 0.0)) * (0.2 + 0.5 * s);
+  col = mix(col, vec3(1.0, 0.42, 0.52), 1.0 - smoothstep(-0.01, 0.01, d));
+  outColor = vec4(col, 1.0);
+}`
+
+type Pulse = 'breathe' | 'beat'
+
+/** Un botón que respira (seno) o late (impulso): la misma forma, otra shaping function del tiempo. */
+function Breathe() {
+  const time = useTime()
+  const [mode, setMode] = useState<Pulse>('beat')
+  const x = time * 0.9 - Math.floor(time * 0.9)
+  const sv = mode === 'breathe' ? Math.sin(time * 2) * 0.5 + 0.5 : 10 * x * Math.exp(1 - 10 * x)
+  return (
+    <div>
+      <div role="img" aria-label="Un círculo que respira o late">
+        <LiveShader body={PULSE} uniforms={{ uTime: time, uMode: mode === 'beat' ? 1 : 0 }} width={560} height={220} />
+      </div>
+      <div className="flex items-center gap-3 px-4 pt-3">
+        <Segmented value={mode} onChange={setMode} size="sm" options={[{ value: 'breathe', label: 'respirar: sin' }, { value: 'beat', label: 'latir: impulso' }]} />
+        <span className="font-mono text-[12px] tabular-nums text-zinc-600">s = {fmt(sv, 2)}</span>
+      </div>
+      <DemoNote>{mode === 'beat' ? 'x = fract(uTime · 0.9): el impulso k·x·exp(1 − k·x) se repite, sube de golpe y se apaga' : 'sin(uTime · 2) · 0.5 + 0.5: va y viene parejo, como una respiración'}</DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm03.05',
   module: 'm03',
@@ -113,7 +203,7 @@ export default defineLesson<S>({
   Panel,
   steps: [
     { caption: <><code>pow(x, 1.0)</code> es x: la recta de siempre, y el degradé reparte los colores parejo.</>, state: { fn: 'pow', k: 1, focus: 'f' }, duration: 5 },
-    { caption: <>Con exponente mayor que 1, la curva arranca lenta y termina rápido: el degradé se queda más tiempo en azul.</>, state: { k: 3 }, duration: 5.5 },
+    { caption: <>Con exponente mayor que 1, la curva arranca lenta y termina rápido: el degradé se queda más tiempo en azul. Los extremos no se mueven (pow(0, 3) = 0 y pow(1, 3) = 1): cambia <b>dónde</b> caen los colores, no cuáles son.</>, state: { k: 3 }, duration: 7 },
     { caption: <>Con exponente menor que 1, al revés: sube rápido y se frena.</>, state: { k: 0.35 }, duration: 5 },
     { caption: <><code>sin(x · k · π) · 0.5 + 0.5</code> lleva el seno (de −1 a 1) al rango de 0 a 1: ondas.</>, state: { fn: 'sin', k: 2 }, duration: 5.5 },
     { caption: <>El parámetro es la frecuencia: más ondas en el mismo espacio.</>, state: { k: 6 }, duration: 4.5 },
@@ -160,6 +250,28 @@ export default defineLesson<S>({
         { id: 'new', label: 'Agrega colores nuevos', why: 'mix(a, b, f) solo puede dar mezclas de a y b.' },
         { id: 'pix', label: 'Cambia la resolución', why: 'La resolución es la del lienzo; esto es solo matemática por píxel.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'El easing, adentro del shader',
+      body: <>Las curvas de GSAP son shaping functions: <code>power2.in</code> es pow(t, 3). Si la animación vive en el shader (un reveal, una distorsión), GSAP lleva el progreso de 0 a 1 en línea recta y el shader le aplica la curva, o al revés.</>,
+      code: "gsap.to(uniforms.uProgress, { value: 1, ease: 'none' })\n// fragment shader:\nfloat t = pow(uProgress, 3.0); // = power2.in",
+      Demo: EasingRace,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Respirar y latir',
+      body: <>Un botón que llama la atención, un punto de "en vivo", un logo que late: es el tiempo pasado por una shaping function. El seno da un ir y venir parejo; el impulso, un golpe que se apaga. Con <code>fract</code> el impulso se repite.</>,
+      code: 'float x = fract(uTime * 0.9);\nfloat beat = 10.0 * x * exp(1.0 - 10.0 * x);\nfloat r = 0.32 + 0.12 * beat;',
+      Demo: Breathe,
+    },
+    {
+      tag: 'Juegos',
+      title: 'El destello al recibir un golpe',
+      body: <>Cuando un enemigo recibe daño, se pone blanco y se apaga en una fracción de segundo. El juego pasa el tiempo desde el golpe y un impulso decide cuánto blanco mezclar: llega a 1 en t = 1/k y se desvanece solo.</>,
+      code: 'float t = uTime - uHitTime;\nfloat flash = 12.0 * t * exp(1.0 - 12.0 * t);\ncol = mix(col, vec3(1.0), clamp(flash, 0.0, 1.0));',
     },
   ],
   video: { title: 'Shaping functions', source: 'The Book of Shaders, cap. 5 (en español)', url: 'https://thebookofshaders.com/05/?lan=es' },

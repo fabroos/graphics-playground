@@ -1,8 +1,8 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { damp, lerp, vec2 } from '@pg/math'
-import { Dot, Handle, Plot2D, Segment, TargetRing, Text } from '@/components/viz/plot2d'
-import { Big, Eq, PanelSection, Slider, V } from '@/components/viz/controls'
+import { Dot, Handle, Plot2D, Polygon, Segment, TargetRing, Text } from '@/components/viz/plot2d'
+import { Big, DemoNote, Eq, PanelSection, Slider, V } from '@/components/viz/controls'
 import { C, fmt, fp } from '@/components/viz/colors'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -87,6 +87,107 @@ function Demo({ state: s, set, challenge }: DemoProps<S>) {
   )
 }
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+const r2 = (v: number) => Math.round(v * 100) / 100
+/** Corre `tick(dt)` en cada frame y re-renderiza. */
+function useFrame(tick: (dt: number) => void) {
+  const [, force] = useState(0)
+  const ref = useRef(tick)
+  ref.current = tick
+  useEffect(() => {
+    let raf = 0, last = performance.now()
+    const loop = (now: number) => {
+      ref.current(Math.min(0.1, (now - last) / 1000))
+      last = now
+      force((n) => (n + 1) % 1e6)
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [])
+}
+
+/** Cursor con retraso: el aro persigue al cursor con damp; el punto va pegado. */
+function LaggyCursor() {
+  const W = 560, H = 240
+  const [lambda, setLambda] = useState(8)
+  const m = useRef<[number, number]>([410, 90])
+  const f = useRef<[number, number]>([150, 160])
+  const clock = useRef({ t: 0, idle: 99 })
+  useFrame((dt) => {
+    const c = clock.current
+    c.t += dt
+    c.idle += dt
+    // sin mouse encima, el "cursor" da vueltas solo (una figura de 8) para que se vea el retraso
+    if (c.idle > 1.5) m.current = [W / 2 + 200 * Math.sin(c.t * 0.9), H / 2 - 10 + 70 * Math.sin(c.t * 1.8)]
+    f.current = [damp(f.current[0], m.current[0], lambda, dt), damp(f.current[1], m.current[1], lambda, dt)]
+  })
+  const [fx, fy] = f.current, [mx, my] = m.current
+  return (
+    <div>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="block w-full touch-none select-none"
+        style={{ cursor: 'none' }}
+        role="img"
+        aria-label="Un cursor custom: un aro que sigue al puntero con retraso"
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          m.current = [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H]
+          clock.current.idle = 0
+        }}
+      >
+        <rect width={W} height={H} fill="#fff" />
+        <line x1={r2(fx)} y1={r2(fy)} x2={r2(mx)} y2={r2(my)} stroke={C.faint} strokeDasharray="4 4" />
+        <circle cx={r2(fx)} cy={r2(fy)} r={22} fill="none" stroke={C.ink} strokeWidth={2} />
+        <circle cx={r2(mx)} cy={r2(my)} r={4} fill={C.a} />
+        <text x={14} y={H - 16} fontSize={12.5} className="font-mono" fill={C.muted}>
+          distancia al cursor: {fmt(Math.hypot(mx - fx, my - fy), 0)} px
+        </text>
+      </svg>
+      <div className="px-4 pt-2">
+        <Slider label="λ (qué tan rápido alcanza)" value={lambda} min={1} max={30} step={0.5} onChange={setLambda} />
+      </div>
+      <DemoNote>mové el cursor (si no, el punto rojo se mueve solo) · el aro hace x = damp(x, cursor, λ, dt) en cada frame: con λ chico se arrastra, con λ grande se pega</DemoNote>
+    </div>
+  )
+}
+
+/** Cámara que sigue: el rectángulo (lo que ve la cámara) persigue al jugador con damp. */
+function FollowCam() {
+  const [lambda, setLambda] = useState(3)
+  const [drag, setDrag] = useState<[number, number] | null>(null)
+  const cam = useRef<[number, number]>([-1.8, -0.4])
+  const clock = useRef({ t: 0, idle: 99 })
+  const c = clock.current
+  // sin tocar, el jugador patrulla de un lado al otro, con saltos
+  const p: [number, number] = drag && c.idle < 3 ? drag : [2.6 * Math.sin(c.t * 0.7), -0.6 + 1.1 * Math.abs(Math.sin(c.t * 2.2))]
+  useFrame((dt) => {
+    c.t += dt
+    c.idle += dt
+    cam.current = [damp(cam.current[0], p[0], lambda, dt), damp(cam.current[1], p[1], lambda, dt)]
+  })
+  const [cx, cy] = cam.current
+  const hw = 1.3, hh = 0.75
+  return (
+    <div>
+      <Plot2D view={{ x: [-4, 4], y: [-2, 2] }} width={560} height={280} axes={false} ticks={false} ariaLabel="Una cámara que sigue al jugador con suavizado">
+        <Polygon points={[[cx - hw, cy - hh], [cx + hw, cy - hh], [cx + hw, cy + hh], [cx - hw, cy + hh]]} fill="rgba(62,99,221,0.06)" stroke={C.b} width={2} />
+        <Segment a={[cx - 0.15, cy]} b={[cx + 0.15, cy]} color={C.b} width={1.5} />
+        <Segment a={[cx, cy - 0.15]} b={[cx, cy + 0.15]} color={C.b} width={1.5} />
+        <Text at={[cx - hw, cy + hh]} dx={6} dy={16} size={11} color={C.b}>cámara</Text>
+        <Segment a={[cx, cy]} b={p} color={C.faint} dashed width={1.25} />
+        <Handle at={p} color={C.r} snap={0.05} onChange={(q) => { setDrag(q); c.idle = 0 }} label="jugador" />
+      </Plot2D>
+      <div className="px-4 pt-2">
+        <Slider label="λ de la cámara" value={lambda} min={0.5} max={20} step={0.5} onChange={setLambda} />
+      </div>
+      <DemoNote>el jugador patrulla y salta; arrastralo y cambiá λ · el centro de la cámara hace damp hacia él: no copia los saltos, los suaviza</DemoNote>
+    </div>
+  )
+}
+
 function Panel({ state: s, set }: DemoProps<S>) {
   const P = lerpP(s)
   const [r, g, b] = lerpColor(s.t)
@@ -113,7 +214,7 @@ function Panel({ state: s, set }: DemoProps<S>) {
         <PanelSection title="Suavizado en el loop">
           {s.chase === 'damp' && <Slider label="λ (qué tan rápido alcanza)" value={s.lambda} min={1} max={15} step={0.5} onChange={(lambda) => set({ lambda })} />}
           <p className="text-[12.5px] leading-snug text-zinc-600">
-            {s.chase === 'naive' ? 'Con un factor fijo por frame, el de 144 fps llega mucho antes: tu animación depende de la pantalla.' : 'damp usa 1 − e^(−λ·dt): los dos llegan igual, sin importar los fps.'}
+            {s.chase === 'naive' ? 'Con un factor fijo por frame, el de 144 fps llega mucho antes: tu animación depende de la pantalla.' : 'damp usa 1 − e^(−λ·dt): los dos llegan igual, sin importar los fps.'} dt es el tiempo real entre un frame y el siguiente: 1/20 s a 20 fps, 1/144 s a 144 fps.
           </p>
         </PanelSection>
       )}
@@ -142,8 +243,8 @@ export default defineLesson<S>({
     { caption: <>Con t fuera de [0, 1] el punto sigue de largo: eso es <b>extrapolar</b>.</>, state: { t: 1.45 }, duration: 4, tween: 2 },
     { caption: <>…también para atrás, con t negativo.</>, state: { t: -0.4 }, duration: 3.5, tween: 2 },
     { caption: <>Los colores son vectores (r, g, b): se interpolan igual, canal por canal.</>, state: { t: 0.5, color: true }, duration: 5 },
-    { caption: <>En un loop de animación es común hacer <code>x = lerp(x, objetivo, 0.1)</code> cada frame. Mirá los dos seguidores: uno a 20 fps y otro a 144.</>, state: { color: false, chase: 'naive' }, duration: 7 },
-    { caption: <>El de 144 fps llega mucho antes. <code>damp(x, objetivo, λ, dt)</code> usa el tiempo real y los dos se mueven igual.</>, state: { chase: 'damp' }, duration: 7 },
+    { caption: <>En un loop de animación es común hacer <code>x = lerp(x, objetivo, 0.1)</code> cada frame. Mirá los dos seguidores: uno a 20 fps (frames por segundo, también se dice 20 Hz) y otro a 144.</>, state: { color: false, chase: 'naive' }, duration: 7 },
+    { caption: <>El de 144 fps llega mucho antes. <code>damp(x, objetivo, λ, dt)</code> usa el tiempo real que pasó desde el frame anterior (dt) y los dos se mueven igual.</>, state: { chase: 'damp' }, duration: 7 },
   ],
   comparisons: [
     { id: 'chase', label: 'Suavizado en el loop', options: [{ label: 'Apagado', state: { chase: 'off' } }, { label: 'lerp por frame', state: { chase: 'naive' }, note: 'Romperlo: el resultado depende de los fps.' }, { label: 'damp', state: { chase: 'damp' } }] },
@@ -214,6 +315,28 @@ export default defineLesson<S>({
         { id: 'prec', label: 'Por precisión de punto flotante', why: 'El punto flotante (cómo guarda la computadora los números con decimales) se equivoca en decimales lejanos; esta diferencia es enorme y sistemática.' },
         { id: 'lerp', label: 'Porque lerp está mal implementado', why: 'lerp está bien; el problema es usar un factor fijo por frame.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Creative dev',
+      title: 'Cursor con retraso',
+      body: <>El aro que persigue al mouse en tantos sitios es un damp por frame hacia la posición del cursor. Con λ chico se siente pesado y elegante; con λ grande, casi pegado. Con dt, se ve igual en una pantalla de 60 Hz y en una de 120.</>,
+      code: 'ring.x = THREE.MathUtils.damp(ring.x, mouse.x, 8, dt)\nring.y = THREE.MathUtils.damp(ring.y, mouse.y, 8, dt)',
+      Demo: LaggyCursor,
+    },
+    {
+      tag: 'Juegos',
+      title: 'Cámara que sigue al jugador',
+      body: <>Si la cámara copia la posición del jugador, cada salto sacude la pantalla. Con damp hacia el jugador, la cámara arranca rápido y frena al llegar: el movimiento se siente suave sin quedar atrás para siempre.</>,
+      code: 'const p = camera.position\np.x = THREE.MathUtils.damp(p.x, player.position.x, 3, dt)\np.y = THREE.MathUtils.damp(p.y, player.position.y, 3, dt)',
+      Demo: FollowCam,
+    },
+    {
+      tag: 'Web',
+      title: 'Scroll suave con Lenis',
+      body: <>Lenis no mueve la página de golpe: guarda el scroll objetivo y en cada frame acerca el scroll real con un lerp. Su opción <code>lerp</code> es ese factor (0.1 por defecto), y en cada frame le pasa el tiempo transcurrido (dt), como damp.</>,
+      code: 'const lenis = new Lenis({ lerp: 0.1, autoRaf: true })\n// más chico = más suave y más lento',
     },
   ],
   video: { title: 'Lerp smoothing is broken', source: 'Freya Holmér', url: 'https://www.youtube.com/watch?v=LSNQuFEDOyQ', youtubeId: 'LSNQuFEDOyQ' },

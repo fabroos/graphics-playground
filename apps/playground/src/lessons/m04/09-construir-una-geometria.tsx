@@ -1,8 +1,8 @@
 'use client'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
-import { Plot2D, Polygon, Segment, Text, usePlot } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { Dot, Handle, Plot2D, Polygon, Segment, Text, usePlot } from '@/components/viz/plot2d'
+import { DemoNote, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -395,6 +395,68 @@ function Panel({ state: s, set }: DemoProps<S>) {
 const HEX_FAN = [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5]
 const fresh = { pending: [], tool: 'tri' as Tool, sel: -1, cull: true, shading: 'smooth' as Shading, az: 0, el: 1.5 }
 
+/* ---------------- ¿Dónde se usa? ---------------- */
+
+const RIB_SUB = 6
+/** Catmull-Rom: una curva suave que pasa por los puntos de control. */
+function smoothPath(ctrl: [number, number][]) {
+  const out: [number, number][] = []
+  const P = (i: number) => ctrl[Math.max(0, Math.min(ctrl.length - 1, i))]
+  for (let i = 0; i < ctrl.length - 1; i++)
+    for (let k = 0; k < RIB_SUB; k++) {
+      const t = k / RIB_SUB, t2 = t * t, t3 = t2 * t
+      const [a, b, c, d] = [P(i - 1), P(i), P(i + 1), P(i + 2)]
+      out.push([0, 1].map((j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (-a[j] + 3 * b[j] - 3 * c[j] + d[j]) * t3)) as [number, number])
+    }
+  out.push(ctrl[ctrl.length - 1])
+  return out
+}
+/** La cinta: dos vértices por punto (a cada lado, sobre la normal) y dos triángulos por tramo. */
+export function ribbon(ctrl: [number, number][], width: number) {
+  const path = smoothPath(ctrl)
+  const verts: [number, number][] = []
+  path.forEach((p, i) => {
+    const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)]
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    const n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]
+    const w = (width / 2) * (0.15 + 0.85 * (i / (path.length - 1))) // se afina hacia la cola
+    verts.push([p[0] + n[0] * w, p[1] + n[1] * w], [p[0] - n[0] * w, p[1] - n[1] * w])
+  })
+  const index: number[] = []
+  for (let k = 0; k < path.length - 1; k++) {
+    const a = 2 * k, b = a + 1, c = a + 2, d = a + 3
+    index.push(a, b, d, a, d, c)
+  }
+  return { path, verts, index }
+}
+
+function Ribbon() {
+  const [ctrl, setCtrl] = useState<[number, number][]>([[-2.3, -0.6], [-1.2, 0.7], [0.1, -0.3], [1.2, 0.6], [2.3, -0.2]])
+  const [width, setWidth] = useState(0.55)
+  const { path, verts, index } = ribbon(ctrl, width)
+  return (
+    <div>
+      <Plot2D view={{ x: [-2.8, 2.8], y: [-1.3, 1.3] }} width={560} height={260} axes={false} grid={false} ariaLabel="Una cinta procedural armada con triángulos">
+        {Array.from({ length: index.length / 3 }, (_, t) => (
+          <Polygon key={t} points={[0, 1, 2].map((j) => verts[index[t * 3 + j]])} fill={t % 2 ? '#8e4ec6' : '#3e63dd'} stroke="#fff" width={0.75} opacity={0.8} />
+        ))}
+        {verts.map((v, i) => (
+          <Dot key={i} at={v} r={1.8} color="#18181b" />
+        ))}
+        {ctrl.map((c, i) => (
+          <Handle key={i} at={c} color="#d97706" r={6} onChange={(p) => setCtrl((cs) => cs.map((q, j) => (j === i ? [Math.max(-2.7, Math.min(2.7, p[0])), Math.max(-1.2, Math.min(1.2, p[1]))] : q)))} />
+        ))}
+      </Plot2D>
+      <div className="px-4 pt-1">
+        <Slider label="Ancho" value={width} min={0.1} max={1} step={0.01} onChange={setWidth} />
+      </div>
+      <DemoNote>
+        arrastrá los puntos naranjas · {path.length} puntos → {verts.length} vértices, {index.length / 3} triángulos, {index.length} índices
+      </DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm04.09',
   module: 'm04',
@@ -414,7 +476,8 @@ export default defineLesson<S>({
     { caption: <>Cuatro vértices: 12 números en el <code>Float32Array</code>. Todavía no se ve nada: sin índices no hay triángulos.</>, state: { verts: SQUARE, focus: 'pos' }, duration: 6 },
     { caption: <>Un triángulo son tres índices: <b>0, 1, 2</b>, en sentido antihorario visto desde arriba. Queda de frente (azul).</>, state: { tris: [0, 1, 2], focus: 'idx' }, duration: 6 },
     { caption: <>Otro: <b>0, 2, 3</b>. Reutiliza los vértices 0 y 2; con índices, no se repiten.</>, state: { tris: [0, 1, 2, 0, 2, 3] }, duration: 5.5 },
-    { caption: <>Con el orden al revés (<b>0, 3, 2</b>) el triángulo queda de espaldas. Sin culling se ve su cara de atrás (rojo; acá, cada triángulo con su propia normal)…</>, state: { tris: [0, 1, 2, 0, 3, 2], cull: false, shading: 'flat' }, duration: 6 },
+    { caption: <>¿Y con más lados? Un polígono convexo de <b>n</b> lados se cubre con <b>n − 2</b> triángulos: un abanico desde un vértice. El cuadrado: 4 − 2 = 2. Este hexágono: 6 − 2 = 4, todos desde el vértice 0.</>, state: { verts: HEX_V, tris: HEX_FAN, focus: 'idx' }, duration: 6.5 },
+    { caption: <>De vuelta al cuadrado. Con el orden al revés (<b>0, 3, 2</b>) el triángulo queda de espaldas. Sin culling se ve su cara de atrás (rojo; acá, cada triángulo con su propia normal)…</>, state: { verts: SQUARE, tris: [0, 1, 2, 0, 3, 2], cull: false, shading: 'flat' }, duration: 6 },
     { caption: <>…y con culling desaparece. El orden de los índices decide de qué lado está el frente.</>, state: { cull: true }, duration: 5 },
     { caption: <>Un vértice en el medio, con altura <b>z = 0.6</b>, y cuatro triángulos alrededor: la malla ya es 3D. <code>computeVertexNormals()</code> calcula las normales para la luz.</>, state: { verts: PYRAMID, tris: FAN, sel: 4, cull: true, shading: 'smooth', focus: 'n' }, duration: 7 },
     { caption: <>Con índices, cada vértice compartido promedia las caras: se ve suave. Para <b>facetas</b>, <code>toNonIndexed()</code> primero: cada triángulo con sus propios vértices.</>, state: { shading: 'flat', az: 1.2 }, duration: 7, tween: 3 },
@@ -459,7 +522,7 @@ export default defineLesson<S>({
     {
       id: 'ngon',
       prompt: '¿Cuántos triángulos hacen falta, como mínimo, para un polígono convexo de 8 lados?',
-      step: 3,
+      step: 4,
       options: [
         { id: '6', label: '6', correct: true, why: 'n − 2: un abanico desde un vértice hacia todos los demás.' },
         { id: '8', label: '8', why: 'Eso es con un vértice extra en el centro: un triángulo por lado.' },
@@ -469,7 +532,7 @@ export default defineLesson<S>({
     {
       id: 'gone',
       prompt: 'Agregaste el triángulo 0, 3, 2 y no aparece. ¿Qué pasa?',
-      step: 5,
+      step: 6,
       options: [
         { id: 'wind', label: 'Está de espaldas y el culling lo descarta', correct: true, why: 'Visto desde la cámara gira en sentido horario: es la cara de atrás.' },
         { id: 'dup', label: 'Los índices repetidos no se pueden usar', why: 'Repetir índices es justamente la idea: comparten vértices.' },
@@ -489,12 +552,32 @@ export default defineLesson<S>({
     {
       id: 'normals',
       prompt: '¿Qué hace computeVertexNormals() en una geometría con índices?',
-      step: 7,
+      step: 8,
       options: [
         { id: 'avg', label: 'Calcula la normal de cada cara y las promedia en cada vértice', correct: true, why: 'Por eso la malla indexada se ve suave; sin índices, cada triángulo queda con su normal.' },
         { id: 'unit', label: 'Normaliza las posiciones', why: 'No toca las posiciones: crea el atributo normal.' },
         { id: 'flip', label: 'Da vuelta los triángulos de espaldas', why: 'El winding no cambia: lo decide el orden de los índices.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Creative dev',
+      title: 'Una cinta procedural (líneas gruesas, estelas)',
+      body: <>Las líneas de WebGL miden 1 píxel, así que una línea gruesa, la estela del cursor o una cinta que flota en un hero se arman a mano: por cada punto del camino, dos vértices a los costados (sobre la normal) y por cada tramo, dos triángulos.</>,
+      Demo: Ribbon,
+    },
+    {
+      tag: 'Juegos',
+      title: 'Un terreno a partir de un plano',
+      body: <><code>PlaneGeometry</code> ya trae la grilla de vértices e índices; con 128 × 128 cuadrados son 129² vértices. Solo falta subir cada uno según una altura <code>h(x, y)</code> (ruido, un heightmap) y recalcular las normales para la luz.</>,
+      code: 'const geo = new THREE.PlaneGeometry(10, 10, 128, 128)\nconst p = geo.attributes.position\nfor (let i = 0; i < p.count; i++) p.setZ(i, h(p.getX(i), p.getY(i)))\ngeo.computeVertexNormals()',
+    },
+    {
+      tag: 'Web',
+      title: 'Un logo extruido',
+      body: <>Un logo en SVG se convierte en malla: <code>SVGLoader.createShapes</code> da los contornos, y <code>ExtrudeGeometry</code> los triangula (como la flecha del desafío) y les agrega las paredes del costado.</>,
+      code: 'const shape = new THREE.Shape()\nshape.moveTo(0, 0).lineTo(2, 0).lineTo(1, 1.6)\nconst opts = { depth: 0.3, bevelEnabled: false }\nconst geo = new THREE.ExtrudeGeometry(shape, opts)',
     },
   ],
   video: { title: '3D Geometry: Lathe', source: 'WebGL2 Fundamentals (artículo en inglés)', url: 'https://webgl2fundamentals.org/webgl/lessons/webgl-3d-geometry-lathe.html' },

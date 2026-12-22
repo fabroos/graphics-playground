@@ -1,8 +1,9 @@
 'use client'
+import { useId, useState } from 'react'
 import { createBuffer, createProgram } from '@pg/gl'
 import { GLCanvas } from '@/components/viz/glcanvas'
-import { Handle, Plot2D, Polygon, Text } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { Handle, Plot2D, Polygon, Segment, Text, usePlot } from '@/components/viz/plot2d'
+import { DemoNote, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -164,6 +165,85 @@ function Panel({ state: s, set }: DemoProps<S>) {
 
 const vpErr = (s: S, t: number[]) => Math.max(...s.vp.map((v, i) => Math.abs(v - t[i])))
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+const BIG_TRI = [[-1, -1], [3, -1], [-1, 3]]
+const QUAD_TRIS = [[[-1, -1], [1, -1], [1, 1]], [[-1, -1], [1, 1], [-1, 1]]]
+const inTri = (t: number[][], x: number, y: number) => {
+  const e = (a: number[], b: number[]) => (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])
+  const e0 = e(t[0], t[1]), e1 = e(t[1], t[2]), e2 = e(t[2], t[0])
+  return (e0 >= 0 && e1 >= 0 && e2 >= 0) || (e0 <= 0 && e1 <= 0 && e2 <= 0)
+}
+/** Qué parte de la pantalla (NDC −1…1) cubren los triángulos, muestreando una grilla de 60×36. */
+function screenCoverage(tris: number[][][]) {
+  let n = 0
+  for (let j = 0; j < 36; j++) for (let i = 0; i < 60; i++) if (tris.some((t) => inTri(t, -1 + (i + 0.5) / 30, -1 + (j + 0.5) / 18))) n++
+  return n / (60 * 36)
+}
+
+/** El "shader de fondo": un degradé que solo se pinta donde hay triángulo y pantalla a la vez. */
+function ShaderFill({ tris }: { tris: number[][][] }) {
+  const { sx, sy } = usePlot()
+  const id = `fs-${useId().replace(/:/g, '')}`
+  return (
+    <g pointerEvents="none">
+      <defs>
+        <linearGradient id={`${id}-g`} x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0" stopColor="#3e63dd" />
+          <stop offset="0.55" stopColor="#8e4ec6" />
+          <stop offset="1" stopColor="#d9822b" />
+        </linearGradient>
+        <clipPath id={`${id}-c`}>
+          {tris.map((t, i) => (
+            <polygon key={i} points={t.map((p) => `${sx(p[0])},${sy(p[1])}`).join(' ')} />
+          ))}
+        </clipPath>
+      </defs>
+      <rect x={sx(-1)} y={sy(1)} width={sx(1) - sx(-1)} height={sy(-1) - sy(1)} fill={`url(#${id}-g)`} clipPath={`url(#${id}-c)`} />
+    </g>
+  )
+}
+
+/** Un fondo a pantalla completa: un triángulo gigante (o un quad de dos) en NDC. */
+function FullscreenTriangle() {
+  const [mode, setMode] = useState<'tri' | 'quad'>('tri')
+  const [tri, setTri] = useState<number[][]>(BIG_TRI)
+  const tris = mode === 'tri' ? [tri] : QUAD_TRIS
+  const cov = screenCoverage(tris)
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-2 pt-3">
+        <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'tri', label: '1 triángulo grande' }, { value: 'quad', label: 'quad (2 triángulos)' }]} />
+        <span className="font-mono text-[12px] text-zinc-600">
+          pantalla cubierta: <b className={cov > 0.999 ? 'text-emerald-700' : 'text-rose-600'}>{fmt(cov * 100, 0)}%</b>
+        </span>
+      </div>
+      <Plot2D view={{ x: [-1.6, 4.3], y: [-1.45, 3.35] }} width={560} height={260} grid={false} axes={false} ariaLabel="Un triángulo que cubre la pantalla en NDC">
+        <Polygon points={[[-1, -1], [1, -1], [1, 1], [-1, 1]]} fill="#f4f4f5" stroke="none" width={0} />
+        <ShaderFill tris={tris} />
+        <Polygon points={[[-1, -1], [1, -1], [1, 1], [-1, 1]]} stroke={C.ink} width={1.5} />
+        <Text at={[-1, 1]} dy={-7} size={11} color={C.ink} mono={false} weight={600}>la pantalla: NDC de −1 a 1</Text>
+        {tris.map((t, i) => (
+          <Polygon key={i} points={t} stroke={C.muted} width={1.25} dashed />
+        ))}
+        {mode === 'quad' && <Segment a={[-1, -1]} b={[1, 1]} color={C.ink} width={1.5} dashed />}
+        {mode === 'tri' &&
+          tri.map((p, i) => (
+            <g key={i}>
+              <Text at={p} dx={10} dy={i === 2 ? 4 : 16} size={11} color={C.muted}>
+                ({fmt(p[0], 1)}, {fmt(p[1], 1)})
+              </Text>
+              <Handle at={p} color={C.e} r={5} snap={0.1} onChange={(q) => setTri(tri.map((v, j) => (j === i ? [Math.max(-2, Math.min(3.8, q[0])), Math.max(-1.4, Math.min(3.3, q[1]))] : v)))} />
+            </g>
+          ))}
+      </Plot2D>
+      <DemoNote>
+        {mode === 'tri' ? 'arrastrá los vértices · con (−1, −1), (3, −1), (−1, 3) cubre todo: lo que sobra lo recorta el clipping' : '6 vértices y una diagonal que corta la pantalla; el triángulo grande hace lo mismo con 3'}
+      </DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm02.03',
   module: 'm02',
@@ -228,7 +308,7 @@ export default defineLesson<S>({
     {
       id: 'origin',
       prompt: '¿Dónde está el (0, 0) de gl.viewport?',
-      step: 4,
+      step: 3,
       options: [
         { id: 'bl', label: 'Abajo a la izquierda del canvas', correct: true, why: 'GL usa y hacia arriba; el DOM, y hacia abajo.' },
         { id: 'tl', label: 'Arriba a la izquierda, como en el DOM', why: 'Ese es el origen de CSS y del canvas 2D, no de GL.' },
@@ -254,6 +334,39 @@ export default defineLesson<S>({
         { id: 'vp', label: 'Quedó fuera del viewport', why: 'El culling no mira la posición, solo el sentido.' },
         { id: 'depth', label: 'Falló el depth test', why: 'Acá no hay depth test activo.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'Un shader de fondo a pantalla completa',
+      body: (
+        <>
+          El degradé animado de un hero es un fragment shader que tiene que correr en cada píxel del canvas. Como las posiciones están en NDC, un solo triángulo con vértices (−1, −1), (3, −1) y (−1, 3) tapa la pantalla de cualquier tamaño: ni siquiera hace falta un buffer.
+        </>
+      ),
+      code: '// vertex shader: gl_VertexID = 0, 1, 2 → (−1,−1), (3,−1), (−1,3)\nvec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\ngl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n// JS: gl.drawArrays(gl.TRIANGLES, 0, 3)',
+      Demo: FullscreenTriangle,
+    },
+    {
+      tag: 'Web',
+      title: 'Un canvas nítido en pantallas retina',
+      body: (
+        <>
+          Si el canvas mide 800×450 en CSS y la pantalla tiene pixel ratio 2, hay que darle 1600×900 píxeles reales y avisarle a GL con el viewport. Si no, el −1…1 se estira sobre pocos píxeles y todo se ve borroso.
+        </>
+      ),
+      code: 'canvas.width = canvas.clientWidth * devicePixelRatio\ncanvas.height = canvas.clientHeight * devicePixelRatio\ngl.viewport(0, 0, canvas.width, canvas.height)',
+    },
+    {
+      tag: 'Juegos',
+      title: 'Pantalla dividida y minimapa',
+      body: (
+        <>
+          Un multijugador local dibuja la escena dos veces por frame, cada vez con otra cámara y otro <b>viewport</b>: la mitad izquierda y la derecha. Un minimapa es un viewport chico en una esquina.
+        </>
+      ),
+      code: 'renderer.setScissorTest(true)\nrenderer.setViewport(0, 0, w / 2, h)\nrenderer.setScissor(0, 0, w / 2, h)\nrenderer.render(scene, cameraJugador1)',
     },
   ],
   video: { title: 'WebGL2 Fundamentals', source: 'webgl2fundamentals.org (interactivo)', url: 'https://webgl2fundamentals.org/webgl/lessons/webgl-fundamentals.html' },

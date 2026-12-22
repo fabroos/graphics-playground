@@ -1,9 +1,10 @@
 'use client'
 import { vec2 } from '@pg/math'
 import { Arc, Arrow, Dot, Handle, Plot2D, RightAngle, Segment, TargetRing, Text } from '@/components/viz/plot2d'
-import { Big, Eq, PanelSection, V } from '@/components/viz/controls'
+import { Big, DemoNote, Eq, PanelSection, V } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { Mini, MiniArrow, MiniCircle } from '@/components/viz/mini'
+import { useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
 
 /** rank: comparar las distancias de dos enemigos (v y w) al jugador (el origen), con length o con lengthSq. */
@@ -105,6 +106,69 @@ function Panel({ state: s }: DemoProps<S>) {
         </Eq>
         <Eq className="text-zinc-500">|v̂| = {fmt(vec2.length(n))}</Eq>
       </PanelSection>
+    </div>
+  )
+}
+
+/* ---------- ¿Dónde se usa? ---------- */
+
+const ENEMIES: [number, number][] = [[-3.6, 1.4], [-1.2, -1.7], [1.6, 1.5], [3.7, -0.9], [0.4, 2.1]]
+
+/** El enemigo más cercano: un lengthSq por enemigo, ninguna raíz. */
+function NearestEnemy() {
+  const [p, setP] = useState<[number, number]>([0.3, -0.4])
+  const d2 = ENEMIES.map((e) => lsq([e[0] - p[0], e[1] - p[1]]))
+  const best = d2.indexOf(Math.min(...d2))
+  return (
+    <div>
+      <Plot2D view={{ x: [-4.8, 4.8], y: [-2.5, 2.5] }} width={560} height={292} axes={false} ticks={false} ariaLabel="El enemigo más cercano">
+        {ENEMIES.map((e, i) => (
+          <Segment key={i} a={p} b={e} color={i === best ? C.a : C.muted} width={i === best ? 2.5 : 1} dashed={i !== best} />
+        ))}
+        {ENEMIES.map((e, i) => (
+          <g key={i}>
+            <Dot at={e} r={i === best ? 8 : 6} color={i === best ? C.a : C.ink} />
+            <Text at={e} dx={11} dy={-9} size={11.5} color={i === best ? C.a : C.muted}>
+              {fmt(d2[i], 1)}
+            </Text>
+          </g>
+        ))}
+        <Handle at={p} color={C.b} snap={0.05} onChange={setP} />
+      </Plot2D>
+      <DemoNote>arrastrá al jugador · {ENEMIES.length} lengthSq, 0 raíces</DemoNote>
+    </div>
+  )
+}
+
+/** Hover por radio: los puntos a menos de r del cursor se agrandan (dx² + dy² < r²). */
+function HoverRadius() {
+  const W = 560, H = 230, R = 70, STEP = 28
+  const [m, setM] = useState<[number, number]>([300, 110])
+  const dots: { x: number; y: number; t: number }[] = []
+  for (let y = STEP / 2 + 3; y < H; y += STEP)
+    for (let x = STEP / 2; x < W; x += STEP) {
+      const d2 = (x - m[0]) ** 2 + (y - m[1]) ** 2
+      dots.push({ x, y, t: d2 < R * R ? 1 - d2 / (R * R) : 0 })
+    }
+  return (
+    <div>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="block w-full touch-none select-none"
+        role="img"
+        aria-label="Puntos que reaccionan al cursor dentro de un radio"
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setM([((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H])
+        }}
+      >
+        <rect width={W} height={H} fill="#fff" />
+        <circle cx={m[0]} cy={m[1]} r={R} fill="none" stroke={C.b} strokeDasharray="4 4" opacity={0.5} />
+        {dots.map((d, i) => (
+          <circle key={i} cx={d.x} cy={d.y} r={2 + 5 * d.t} fill={d.t > 0 ? C.b : '#d4d4d8'} opacity={0.35 + 0.65 * d.t} />
+        ))}
+      </svg>
+      <DemoNote>mové el cursor · dx² + dy² &lt; r² sin sqrt, cientos de veces por frame</DemoNote>
     </div>
   )
 }
@@ -248,6 +312,27 @@ export default defineLesson<S>({
         { id: 'exact', label: 'Porque lengthSq es más preciso', why: 'La precisión es parecida; la ventaja es de costo.' },
         { id: 'same', label: 'Porque length y lengthSq dan el mismo número', why: 'Solo coinciden cuando el largo es 0 o 1.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Juegos',
+      title: 'El enemigo más cercano',
+      body: <>Una torreta apunta al enemigo más cercano; un auto-aim, al objetivo más próximo. Hay que comparar decenas de distancias por frame, y para <b>elegir</b> alcanza con lengthSq.</>,
+      code: 'const d2 = (e.x - p.x) ** 2 + (e.y - p.y) ** 2\nif (d2 < best) { best = d2; target = e }',
+      Demo: NearestEnemy,
+    },
+    {
+      tag: 'Creative dev',
+      title: 'Hover dentro de un radio',
+      body: <>Grillas de puntos que reaccionan al cursor, botones magnéticos, partículas que se apartan: todo pregunta "¿está a menos de r?". Con <code>dx² + dy² &lt; r²</code> no hace falta la raíz.</>,
+      Demo: HoverRadius,
+    },
+    {
+      tag: 'Juegos',
+      title: 'Caminar en diagonal no es más rápido',
+      body: <>Con WASD, apretar W y D da la dirección (1, 1), que mide 1.41: sin normalizar, en diagonal se corre un 41 % más rápido. Se normaliza la entrada y después se multiplica por la velocidad.</>,
+      code: 'dir.set(right - left, up - down).normalize() // three.js Vector2\npos.addScaledVector(dir, speed * dt)',
     },
   ],
   video: { title: "The Simple Yet Powerful Math We Don't Talk About", source: 'Freya Holmér · charla', url: 'https://www.youtube.com/watch?v=NzjF1pdlK7Y', youtubeId: 'NzjF1pdlK7Y' },

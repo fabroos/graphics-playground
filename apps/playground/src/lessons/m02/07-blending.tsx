@@ -1,8 +1,9 @@
 'use client'
+import { useId, useState } from 'react'
 import { createFramebuffer, drawTriangles, type BlendMode, type ClipVertex, type Framebuffer } from '@pg/gl/soft'
 import { Plot2D, Polygon, Text } from '@/components/viz/plot2d'
 import { FramebufferCanvas } from '@/components/viz/pixels'
-import { Eq, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, Eq, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { C, fmt } from '@/components/viz/colors'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -125,6 +126,58 @@ const probeErr = (s: S) => {
   return Math.hypot(c[0] - TARGET[0], c[1] - TARGET[1], c[2] - TARGET[2])
 }
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+const SPARK_COLORS = ['#ffd84d', '#ff9a2e', '#ff4d2e']
+const SPARKS = Array.from({ length: 46 }, (_, i) => {
+  const t = i / 45
+  return { dx: Math.sin(i * 1.7) * (8 + 60 * t), dy: -t * 150 + Math.cos(i * 2.3) * 10, r: 26 - 16 * t, c: Math.min(2, Math.floor(t * 3 + ((i * 0.37) % 1) * 0.6)) }
+})
+
+/** Chispas: cada partícula es un círculo semitransparente; en aditivo, donde se apilan se suman. */
+function SparksDemo() {
+  const [mode, setMode] = useState<'alpha' | 'add'>('add')
+  const [reversed, setReversed] = useState(false)
+  const [e, setE] = useState<[number, number]>([280, 215])
+  const id = `sp-${useId().replace(/:/g, '')}`
+  const list = reversed ? SPARKS.slice().reverse() : SPARKS
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-2 pt-3">
+        <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'alpha', label: 'NormalBlending (alpha)' }, { value: 'add', label: 'AdditiveBlending' }]} />
+        <Segmented size="sm" value={reversed ? 'r' : 'n'} onChange={(v) => setReversed(v === 'r')} options={[{ value: 'n', label: 'orden A' }, { value: 'r', label: 'orden B' }]} />
+      </div>
+      <svg
+        viewBox="0 0 560 260"
+        className="block w-full touch-none select-none"
+        role="img"
+        aria-label="Partículas de fuego con blending alpha o aditivo"
+        onPointerMove={(ev) => {
+          const r = ev.currentTarget.getBoundingClientRect()
+          setE([Math.max(60, Math.min(500, ((ev.clientX - r.left) / r.width) * 560)), Math.max(170, Math.min(250, ((ev.clientY - r.top) / r.height) * 260))])
+        }}
+      >
+        <defs>
+          {SPARK_COLORS.map((c, k) => (
+            <radialGradient key={k} id={`${id}-${k}`}>
+              <stop offset="0" stopColor={c} stopOpacity={0.85} />
+              <stop offset="0.55" stopColor={c} stopOpacity={0.45} />
+              <stop offset="1" stopColor={c} stopOpacity={0} />
+            </radialGradient>
+          ))}
+        </defs>
+        <g style={{ isolation: 'isolate' }}>
+          <rect width={560} height={260} fill="#0f0d0c" />
+          {list.map((p, i) => (
+            <circle key={i} cx={e[0] + p.dx} cy={e[1] + p.dy} r={p.r} fill={`url(#${id}-${p.c})`} style={{ mixBlendMode: mode === 'add' ? 'plus-lighter' : 'normal' }} />
+          ))}
+        </g>
+      </svg>
+      <DemoNote>mové el cursor y cambiá el orden · aditivo: donde se apilan se suman hacia el blanco, y el orden no cambia nada</DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm02.07',
   module: 'm02',
@@ -221,6 +274,39 @@ export default defineLesson<S>({
         { id: 'alpha', label: 'Alpha (src·α + dst·(1 − α))', why: 'Es justamente el que depende del orden.' },
         { id: 'replace', label: 'Sin blending', why: 'Sin blending gana el último dibujado: depende del orden.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Creative dev',
+      title: 'Fuego, chispas y glow: partículas aditivas',
+      body: (
+        <>
+          Miles de partículas semitransparentes que se superponen en cualquier orden. Con blending aditivo no hace falta ordenarlas (la suma es conmutativa) y donde se apilan el color sube solo hacia el blanco: parece que brillan. Se apaga la escritura de profundidad para que no se tapen entre ellas.
+        </>
+      ),
+      code: 'const material = new THREE.PointsMaterial({\n  size: 0.1, transparent: true, depthWrite: false,\n  blending: THREE.AdditiveBlending,\n})',
+      Demo: SparksDemo,
+    },
+    {
+      tag: 'Web',
+      title: 'Vidrio y el orden de dibujo',
+      body: (
+        <>
+          three.js dibuja primero los opacos y después los transparentes, ordenados de atrás hacia adelante por la distancia de su centro a la cámara. Dos paneles de vidrio que se cruzan no tienen un orden correcto: uno siempre queda mal. Se parte la geometría o se fuerza el orden a mano.
+        </>
+      ),
+      code: 'glass.material.transparent = true\nglass.material.depthWrite = false // no tapa lo de atrás\nglass.renderOrder = 1 // fuerza el orden',
+    },
+    {
+      tag: 'Web',
+      title: 'Bordes oscuros: premultiplied alpha',
+      body: (
+        <>
+          Si el color de una textura no viene multiplicado por α, al filtrar un borde transparente se mezcla con el negro de los píxeles invisibles y aparece un halo oscuro. Con <b>premultiplied alpha</b> el color ya trae α adentro y la mezcla queda <code>src + dst·(1 − α)</code>. Así compone el canvas de WebGL con la página.
+        </>
+      ),
+      code: "// premultipliedAlpha: true es el default del canvas\nconst gl = canvas.getContext('webgl2', { premultipliedAlpha: true })\ngl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)",
     },
   ],
   video: { title: 'Blending', source: 'LearnOpenGL (artículo)', url: 'https://learnopengl.com/Advanced-OpenGL/Blending' },

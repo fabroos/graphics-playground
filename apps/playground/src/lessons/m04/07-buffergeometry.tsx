@@ -1,8 +1,8 @@
 'use client'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { Plot2D, Handle, Segment, Dot, Polygon, Text, TargetRing } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
 import { defineLesson, type DemoProps } from '../types'
 
@@ -358,6 +358,125 @@ const STEP_MOVE = (() => {
   return p
 })()
 
+/* ---------------- ¿Dónde se usa? ---------------- */
+
+const PW = 560, PH = 240, NP = 320
+/** Lugar de la partícula i en el tiempo t: un remolino que respira. Determinista. */
+function particleAt(i: number, t: number, out: Float32Array) {
+  const a0 = i * 2.39996, r0 = 18 + ((i * 37) % 97)
+  const a = a0 + t * (0.35 + 22 / r0)
+  const r = r0 * (1 + 0.12 * Math.sin(t * 1.3 + i * 0.7))
+  out[i * 2] = PW / 2 + r * Math.cos(a) * 2.1
+  out[i * 2 + 1] = PH / 2 + r * Math.sin(a) * 0.95
+}
+
+function ParticlesUpload() {
+  const [upload, setUpload] = useState(true)
+  const upRef = useRef(upload)
+  upRef.current = upload
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const noteRef = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return
+    const cpu = new Float32Array(NP * 2), gpu = new Float32Array(NP * 2)
+    for (let i = 0; i < NP; i++) particleAt(i, 0, cpu)
+    gpu.set(cpu)
+    let raf = 0, t = 0, frames = 0, uploads = 0, last = performance.now(), visible = true
+    const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting))
+    io.observe(canvas)
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop)
+      const dt = Math.min(0.05, (now - last) / 1000)
+      last = now
+      if (!visible) return
+      t += dt
+      frames++
+      for (let i = 0; i < NP; i++) particleAt(i, t, cpu) // la CPU escribe el Float32Array
+      if (upRef.current) {
+        gpu.set(cpu) // needsUpdate = true: three lo vuelve a subir
+        uploads++
+      }
+      ctx.setTransform(2, 0, 0, 2, 0, 0)
+      ctx.clearRect(0, 0, PW, PH)
+      for (let i = 0; i < NP; i++) {
+        ctx.fillStyle = i % 3 === 0 ? C_PA : i % 3 === 1 ? C_PB : C_PC
+        ctx.beginPath()
+        ctx.arc(gpu[i * 2], gpu[i * 2 + 1], 2.2, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      if (noteRef.current && frames % 6 === 0) noteRef.current.textContent = `${frames} frames de la CPU · ${uploads} subidas a la GPU`
+    }
+    raf = requestAnimationFrame(loop)
+    return () => {
+      cancelAnimationFrame(raf)
+      io.disconnect()
+    }
+  }, [])
+  return (
+    <div>
+      <canvas ref={canvasRef} width={PW * 2} height={PH * 2} className="block w-full bg-[#0f0f12]" style={{ aspectRatio: `${PW} / ${PH}` }} aria-label="Partículas: un Float32Array que se sube a la GPU en cada frame" />
+      <div className="px-4 pt-2">
+        <Toggle label="position.needsUpdate = true en cada frame" value={upload} onChange={setUpload} />
+      </div>
+      <DemoNote>
+        apagalo y las partículas se congelan: la CPU sigue escribiendo, la GPU dibuja su copia vieja · <span ref={noteRef} />
+      </DemoNote>
+    </div>
+  )
+}
+const C_PA = '#fb923c', C_PB = '#facc15', C_PC = '#f472b6'
+
+const NM = 60
+/** Dos formas con la MISMA cantidad de vértices, en el mismo orden: un círculo y una estrella. */
+const SHAPE_A = Array.from({ length: NM }, (_, i) => {
+  const a = Math.PI / 2 + (i / NM) * Math.PI * 2
+  return [1.05 * Math.cos(a), 1.05 * Math.sin(a)]
+})
+const SHAPE_B = Array.from({ length: NM }, (_, i) => {
+  // la estrella, recorrida a velocidad pareja por sus 10 lados
+  const f = (i / NM) * 10, k = Math.floor(f), u = f - k
+  const corner = (j: number) => {
+    const a = Math.PI / 2 + (j / 10) * Math.PI * 2, r = j % 2 ? 0.5 : 1.25
+    return [r * Math.cos(a), r * Math.sin(a)]
+  }
+  const p = corner(k), q = corner(k + 1)
+  return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]
+})
+
+function MorphShapes() {
+  const [t, setT] = useState(0.4)
+  const pts = SHAPE_A.map((a, i) => [a[0] + (SHAPE_B[i][0] - a[0]) * t, a[1] + (SHAPE_B[i][1] - a[1]) * t])
+  const mark = [0, 9]
+  return (
+    <div>
+      <Plot2D view={{ x: [-2.8, 2.8], y: [-1.4, 1.4] }} width={560} height={280} axes={false} grid={false} ariaLabel="Morph de un círculo a una estrella">
+        <Polygon points={SHAPE_A} stroke="#a1a1aa" width={1} dashed />
+        <Polygon points={SHAPE_B} stroke="#a1a1aa" width={1} dashed />
+        <Polygon points={pts} fill="#3e63dd" stroke="#3e63dd" width={2} opacity={0.85} />
+        {mark.map((i) => (
+          <g key={i}>
+            <Segment a={SHAPE_A[i]} b={SHAPE_B[i]} color="#d97706" width={1.25} dashed />
+            <Dot at={pts[i]} r={4.5} color="#d97706" />
+            <Text at={pts[i]} dx={8} dy={-6} size={11} color="#b45309">{`v${i}`}</Text>
+          </g>
+        ))}
+        <Text at={[-2.7, 1.2]} size={11.5} color="#52525b">
+          {`${NM} vértices en las dos formas`}
+        </Text>
+        <Text at={[-2.7, -1.25]} size={11.5} color="#52525b">
+          {`morphTargetInfluences[0] = ${fmt(t, 2)}`}
+        </Text>
+      </Plot2D>
+      <div className="px-4 pt-1">
+        <Slider label="Progreso del scroll" value={t} min={0} max={1} step={0.01} onChange={setT} />
+      </div>
+      <DemoNote>mové el progreso · cada vértice va en línea recta de su lugar en el círculo a su lugar en la estrella (un lerp por vértice)</DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm04.07',
   module: 'm04',
@@ -460,6 +579,28 @@ export default defineLesson<S>({
         { id: 'unit', label: 'Para que los vectores tengan largo 1', why: 'No normaliza vectores: convierte enteros a un rango.' },
         { id: 'fast', label: 'Para que ocupe menos memoria', why: 'La memoria es la del Uint8Array, con o sin normalized.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Creative dev',
+      title: 'Partículas propias',
+      body: <>Un sistema de partículas para un hero es un <code>BufferGeometry</code> con un Float32Array de posiciones que se reescribe en cada frame. Sin <code>needsUpdate</code>, la GPU sigue dibujando su copia: el error más común con partículas.</>,
+      code: 'for (let i = 0; i < n; i++)\n  pos.array[i * 3 + 1] += vy[i] * dt\npos.needsUpdate = true // si no, la GPU no se entera',
+      Demo: ParticlesUpload,
+    },
+    {
+      tag: 'Web',
+      title: 'Un morph de formas con el scroll',
+      body: <>El logo que se convierte en otra forma al scrollear: dos arrays de posiciones con la <b>misma cantidad de vértices, en el mismo orden</b>. three.js guarda el segundo como morph target, el <code>onUpdate</code> de un ScrollTrigger mueve la influencia y la GPU hace el lerp por vértice.</>,
+      code: 'const target = new THREE.Float32BufferAttribute(star, 3)\ngeometry.morphAttributes.position = [target]\nmesh.updateMorphTargets()\nmesh.morphTargetInfluences[0] = self.progress',
+      Demo: MorphShapes,
+    },
+    {
+      tag: 'Juegos',
+      title: 'Una estela que crece con setDrawRange',
+      body: <>La estela de un proyectil reserva el buffer entero una vez (por ejemplo, 64 puntos) y en cada frame corre los puntos un lugar. Mientras se llena, <code>setDrawRange</code> dibuja solo los que ya existen: nada de crear geometrías nuevas.</>,
+      code: 'pos.array.copyWithin(3, 0, (MAX - 1) * 3) // corre la cola\npos.array.set([head.x, head.y, head.z], 0)\npos.needsUpdate = true\ngeometry.setDrawRange(0, Math.min(++count, MAX))',
     },
   ],
   video: { title: 'Custom BufferGeometry', source: 'three.js manual (en inglés)', url: 'https://threejs.org/manual/#custom-buffergeometry' },

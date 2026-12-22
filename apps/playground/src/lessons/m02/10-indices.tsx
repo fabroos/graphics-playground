@@ -1,7 +1,8 @@
 'use client'
+import { useState } from 'react'
 import { Plot2D, Polygon, Text } from '@/components/viz/plot2d'
-import { PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
-import { fmt } from '@/components/viz/colors'
+import { DemoNote, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { C, fmt } from '@/components/viz/colors'
 import { gridMesh, meshStateDiff, MeshStage, type Mesh, type MeshDef } from '@/components/viz/mesh'
 import { clamp } from '@/lib/glsl'
 import { defineLesson, type DemoProps } from '../types'
@@ -246,6 +247,77 @@ function fixScore(s: S) {
   return hole > 0 ? clamp(1 - d / hole, 0, 1) : 1
 }
 
+/* ---------- ¿Dónde se usa? ---------- */
+
+/** Arma la cinta: dos vértices por punto del camino (izquierda y derecha) y 6 índices por tramo. */
+function ribbon(path: [number, number][], width: number) {
+  const verts: [number, number][] = []
+  const labels: [number, number][] = []
+  path.forEach((p, i) => {
+    const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)]
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1
+    const w = width * (0.35 + 0.65 * (i / (path.length - 1)))
+    verts.push([p[0] - (dy / l) * w, p[1] + (dx / l) * w], [p[0] + (dy / l) * w, p[1] - (dx / l) * w])
+    labels.push([p[0] - (dy / l) * (w + 11), p[1] + (dx / l) * (w + 11)], [p[0] + (dy / l) * (w + 11), p[1] - (dx / l) * (w + 11)])
+  })
+  const index: number[] = []
+  for (let i = 0; i < path.length - 1; i++) index.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2)
+  return { verts, labels, index }
+}
+const initialTrail = (n: number): [number, number][] => Array.from({ length: n + 1 }, (_, i) => [40 + (i / n) * 440, 130 + Math.sin(i * 0.55) * 60])
+
+/** Una estela que sigue al cursor: una tira de quads con índices. */
+function TrailDemo() {
+  const [segs, setSegs] = useState(8)
+  const [path, setPath] = useState<[number, number][]>(() => initialTrail(8))
+  const { verts, labels, index } = ribbon(path, 26)
+  const tris = index.length / 3
+  return (
+    <div>
+      <svg
+        viewBox="0 0 560 250"
+        className="block w-full touch-none select-none"
+        role="img"
+        aria-label="Una cinta que sigue al cursor, hecha de triángulos con índices"
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          const p: [number, number] = [((e.clientX - r.left) / r.width) * 560, ((e.clientY - r.top) / r.height) * 250]
+          const last = path[path.length - 1]
+          if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 18) setPath([...path.slice(1), p])
+        }}
+      >
+        <rect width={560} height={250} fill="#fafaf9" />
+        {Array.from({ length: tris }, (_, t) => {
+          const ids = index.slice(t * 3, t * 3 + 3)
+          return <polygon key={t} points={ids.map((k) => verts[k].join(',')).join(' ')} fill={t % 2 ? 'rgba(62,99,221,0.55)' : 'rgba(62,99,221,0.35)'} stroke="#fff" strokeWidth={1} strokeLinejoin="round" />
+        })}
+        {verts.map((v, k) => (
+          <g key={k}>
+            <circle cx={v[0]} cy={v[1]} r={2.5} fill={C.ink} />
+            {segs <= 12 && (
+              <text x={labels[k][0]} y={labels[k][1] + 3.5} fontSize={10} textAnchor="middle" fill="#52525b" fontFamily="var(--font-mono)">
+                {k}
+              </text>
+            )}
+          </g>
+        ))}
+      </svg>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-2">
+        <div className="min-w-[220px] flex-1">
+          <Slider label="tramos" value={segs} min={2} max={30} step={1} format={(v) => `${v}`} onChange={(v) => {
+            setSegs(v)
+            setPath(initialTrail(v))
+          }} />
+        </div>
+        <span className="font-mono text-[12px] text-zinc-600">
+          {verts.length} vértices + {index.length} índices · sin índices: {index.length} vértices
+        </span>
+      </div>
+      <DemoNote>mové el cursor sobre la cinta · cada vértice del medio lo comparten 3 triángulos de dos tramos vecinos</DemoNote>
+    </div>
+  )
+}
+
 export default defineLesson<S>({
   id: 'm02.10',
   module: 'm02',
@@ -265,7 +337,7 @@ export default defineLesson<S>({
     { caption: <>El vértice 4, el del centro, está repetido 6 veces: lo comparten 6 triángulos.</>, state: { hv: 4 }, duration: 5.5 },
     { caption: <>Con <code>drawElements</code>: 9 vértices únicos y un <b>index buffer</b> de 24 números de 2 bytes. Cada terna es un triángulo.</>, state: { mode: 'elements', hv: -1 }, duration: 6.5 },
     { caption: <>El triángulo 5 son tres índices; las líneas muestran a qué vértice apunta cada uno.</>, state: { sel: 5 }, duration: 5.5 },
-    { caption: <>Con una grilla más grande se comparte más: cada vértice interior está en 6 triángulos y el ahorro de memoria pasa del 60%.</>, state: { n: 6, sel: 0 }, duration: 6, tween: 3 },
+    { caption: <>Una grilla de n × n cuadrados tiene <b>(n + 1)²</b> puntos y 2n² triángulos. Con 6 × 6: 49 vértices únicos contra 216 de drawArrays. Cada vértice interior está en 6 triángulos y el ahorro de memoria pasa del 60%.</>, state: { n: 6, sel: 0 }, duration: 7, tween: 3 },
     { caption: <>El vertex shader corre una vez por índice… salvo que la GPU recuerde los vértices ya procesados (<b>post-transform cache</b>): entonces corre casi una vez por vértice único.</>, state: { cache: true }, duration: 7 },
     { caption: <>El orden de los índices es el <b>winding</b>. Al revés, el triángulo mira para atrás y con culling desaparece.</>, state: { n: 2, tri: 3, edit: [1, 4, 5], sel: 3, focus: 'edit' }, duration: 6.5 },
   ],
@@ -337,6 +409,39 @@ export default defineLesson<S>({
         { id: 'none', label: 'Nada: son los mismos vértices', why: 'Mismos vértices, pero otro sentido de giro.' },
         { id: 'color', label: 'Se invierten los colores', why: 'Los atributos siguen con su vértice; lo que cambia es el frente.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Creative dev',
+      title: 'Una estela que sigue al cursor',
+      body: (
+        <>
+          Estelas, líneas gruesas, cintas que flotan: son tiras de quads donde cada par de vértices lo comparten dos tramos. Con un index buffer cada punto se escribe una vez y, al mover la estela, se actualizan solo las posiciones; los índices no cambian nunca.
+        </>
+      ),
+      code: "const geometry = new THREE.BufferGeometry()\ngeometry.setAttribute('position', new THREE.BufferAttribute(p, 3))\ngeometry.setIndex(indices) // [0, 1, 2,  1, 3, 2,  2, 3, 4, ...]",
+      Demo: TrailDemo,
+    },
+    {
+      tag: 'Motores 3D',
+      title: 'Un cubo tiene 24 vértices, no 8',
+      body: (
+        <>
+          Compartir solo sirve si el vértice es idéntico en <b>todo</b>: posición, normal, UV. En cada esquina de un cubo se juntan 3 caras con normales distintas, así que se guardan 3 copias: <code>BoxGeometry</code> tiene 24 vértices (4 por cara) y 36 índices.
+        </>
+      ),
+      code: 'const box = new THREE.BoxGeometry()\nbox.attributes.position.count // 24\nbox.index.count // 36',
+    },
+    {
+      tag: 'Web',
+      title: 'Más de 65 535 vértices: índices Uint32',
+      body: (
+        <>
+          Un índice Uint16 llega hasta 65 535. Un modelo escaneado de 300 000 vértices necesita índices Uint32 (4 bytes cada uno). WebGL2 los acepta siempre y three.js elige el tipo solo cuando le pasás un array común a <code>setIndex</code>.
+        </>
+      ),
+      code: '// índices en un Uint32Array\ngl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0)',
     },
   ],
   video: { title: 'Indexed vertices (EBO)', source: 'LearnOpenGL: Hello Triangle, sección Element Buffer Objects (en inglés)', url: 'https://learnopengl.com/Getting-started/Hello-Triangle' },

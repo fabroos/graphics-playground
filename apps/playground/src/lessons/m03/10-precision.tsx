@@ -1,9 +1,11 @@
 'use client'
-import { PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
+import { DemoNote, PanelSection, Segmented, Slider, Toggle } from '@/components/viz/controls'
 import { fmt } from '@/components/viz/colors'
 import { ShaderCode, ShaderStage, stateDiff, targetState, type ShaderDef } from '@/components/viz/shader'
 import { f32, fract, mediump, mix3, smoothstep, ulp } from '@/lib/glsl'
+import { useRef, useState } from 'react'
 import { defineLesson, type DemoProps } from '../types'
+import { useVisibleFrames } from '@/components/viz/frames'
 
 type Prec = 'highp' | 'mediump'
 /** t: el desplazamiento es 10^t ciclos (por ejemplo, el tiempo que lleva corriendo la app). */
@@ -112,8 +114,12 @@ function Panel({ state: s, set }: DemoProps<S>) {
         <FloatLine s={s} />
         <div className="font-mono text-[12px] leading-6 text-zinc-600">
           <div>vecinos a {gap(spacing(s))} ciclos</div>
+          <Rule s={s} />
           <div className={px >= 2 ? 'text-rose-600' : ''}>escalones de {px >= 720 ? 'más que la pantalla' : `${fmt(px, px < 10 ? 2 : 0)} px`}</div>
         </div>
+        <p className="text-[12px] leading-relaxed text-zinc-500">
+          Entre dos potencias de 2 seguidas, los floats están parejos: {s.prec === 'mediump' ? 'mediump (11 bits significativos)' : 'highp (24 bits significativos)'} parte cada tramo en 2^{bitsOf(s.prec)} pedazos. Cada potencia de 2 más arriba, el doble de separados.
+        </p>
         <p className="text-[12px] leading-relaxed text-zinc-500">
           Emulamos solo la mantisa de mediump: muchas GPU de escritorio lo corren igual en 32 bits, por eso el bug suele aparecer recién en un celular.
         </p>
@@ -121,7 +127,70 @@ function Panel({ state: s, set }: DemoProps<S>) {
     </div>
   )
 }
+const p2 = (e: number) => (e >= 0 ? (2 ** e).toLocaleString('es-AR') : `1/${2 ** -e}`)
+/** La regla: entre dos potencias de 2 consecutivas, los floats están parejos; hay 2^bits pedazos por tramo. */
+function Rule({ s }: { s: S }) {
+  const x = f32(sentOffset(s)) + FREQ / 2
+  const e = Math.floor(Math.log2(x))
+  const bits = bitsOf(s.prec)
+  return (
+    <div className="text-zinc-500">
+      x entre {p2(e)} y {p2(e + 1)}: {p2(e)} / 2^{bits} = {gap(2 ** (e - bits))}
+    </div>
+  )
+}
 const gap = (g: number) => (g >= 1 ? String(g) : `1/${Math.round(1 / g).toLocaleString('es-AR')}`)
+
+/* ---------- ¿Dónde se usa? ---------- */
+
+
+const UPTIMES = [
+  { label: '1 minuto', s: 60 },
+  { label: '1 hora', s: 3600 },
+  { label: '1 día', s: 86400 },
+  { label: '1 semana', s: 604800 },
+  { label: '1 mes', s: 2592000 },
+]
+
+/** Una onda animada con uTime en segundos (highp, float de 32 bits): después de días se traba. */
+function KioskWave() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [up, setUp] = useState(3)
+  const [wrap, setWrap] = useState(false)
+  const [elapsed, setElapsed] = useState(0)
+  useVisibleFrames(ref, setElapsed)
+  const time = UPTIMES[up].s + elapsed
+  // la CPU (double) acota; al shader le llega un float de 32 bits
+  const uTime = f32(wrap ? time % 1 : time)
+  const W = 560, H = 200, N = 280
+  const pts: string[] = []
+  for (let i = 0; i <= N; i++) {
+    const u = i / N
+    const x = f32(f32(u * 3) + uTime) // en ciclos: 3 ondas en pantalla, 1 ciclo por segundo
+    const y = 0.5 + 0.38 * Math.sin(6.2831853 * x)
+    pts.push(`${(u * W).toFixed(1)},${(H - 14 - y * (H - 28)).toFixed(1)}`)
+  }
+  const g = ulp(uTime, 23)
+  return (
+    <div ref={ref}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" role="img" aria-label="Onda animada con uTime grande">
+        <rect width={W} height={H} fill="#0b1020" />
+        <polyline points={pts.join(' ')} fill="none" stroke={g >= 1 / 64 ? '#fb7185' : '#7dd3fc'} strokeWidth={3} strokeLinejoin="round" />
+        <text x={12} y={22} fontSize={12} fill="#cbd5e1" fontFamily="var(--font-mono)">
+          uTime = {Math.floor(uTime).toLocaleString('es-AR')}{wrap ? '.' + String(Math.floor((uTime % 1) * 100)).padStart(2, '0') : ''} s
+        </text>
+        <text x={W - 12} y={22} fontSize={12} textAnchor="end" fill={g >= 1 / 64 ? '#fda4af' : '#94a3b8'} fontFamily="var(--font-mono)">
+          vecinos a {g >= 1 ? fmt(g, 0) : `1/${Math.round(1 / g).toLocaleString('es-AR')}`} s
+        </text>
+      </svg>
+      <div className="space-y-2 px-4 pt-3">
+        <Slider label="Tiempo que lleva abierta la página" value={up} min={0} max={UPTIMES.length - 1} step={1} format={(v) => UPTIMES[Math.round(v)].label} onChange={(v) => setUp(Math.round(v))} />
+        <Toggle label={<>Mandar <code>tiempo % 1.0</code> desde la CPU</>} value={wrap} onChange={setWrap} />
+      </div>
+      <DemoNote>mové el tiempo · a la semana la onda va a saltos de 1/16 de ciclo; al mes, de 1/4 · con el % vuelve a ir lisa</DemoNote>
+    </div>
+  )
+}
 
 const diffTo = (t: Partial<S>) => (s: S) => stateDiff(shader, s, { ...initial, ...t })
 const pixelChallenge = (id: string, goal: React.ReactNode, setup: Partial<S>, t: Partial<S>, hints: string[], solution: Partial<S>) => ({
@@ -155,7 +224,7 @@ export default defineLesson<S>({
     { caption: <>Con <b>highp</b> (float de 32 bits) desplazar 100 ciclos se ve igual de liso.</>, state: { t: 2 }, duration: 5 },
     { caption: <>Ahora en <b>mediump</b>: 16 bits, 11 significativos. Lo emulamos redondeando los bits, porque tu GPU de escritorio probablemente lo corre en 32.</>, state: { prec: 'mediump', t: 1, focus: 'm x' }, duration: 7 },
     { caption: <>Al crecer el tiempo aparecen <b>escalones</b>: cerca de 100, los floats vecinos están a 1/16 de ciclo y no hay valores en el medio.</>, state: { t: 2, focus: 'x' }, duration: 7, tween: 4 },
-    { caption: <>Cerca de 1000 están a medio ciclo: la onda se rompe.</>, state: { t: 3 }, duration: 5.5, tween: 3 },
+    { caption: <>La regla: entre dos potencias de 2 los floats están parejos, y 11 bits significativos parten cada tramo en 2¹⁰ = 1024. 1000 está entre 512 y 1024: vecinos a 512 / 1024 = <b>medio ciclo</b>. La onda se rompe.</>, state: { t: 3 }, duration: 8.5, tween: 3 },
     { caption: <><b>highp</b> aguanta mucho más, pero no para siempre: cerca de un millón también se escalona.</>, state: { prec: 'highp', t: 6 }, duration: 6.5, tween: 3.5 },
     { caption: <>El arreglo es que el número no crezca: la CPU, que usa double, calcula <code>fract(t)</code> y manda eso. Mismo dibujo, sin escalones.</>, state: { wrap: true, focus: 'wrap x' }, duration: 7 },
     { caption: <>Con el desplazamiento acotado, hasta mediump alcanza.</>, state: { prec: 'mediump', focus: 'm x' }, duration: 5 },
@@ -209,6 +278,38 @@ export default defineLesson<S>({
         { id: 'rand', label: 'Porque la precisión es aleatoria', why: 'Es determinista: depende del hardware.' },
         { id: 'res', label: 'Porque el celular tiene menos píxeles', why: 'La resolución no cambia cuántos bits tiene cada float.' },
       ],
+    },
+  ],
+  uses: [
+    {
+      tag: 'Web',
+      title: 'La pantalla de un kiosco que se traba',
+      body: (
+        <>
+          Un sitio en un tótem o una instalación queda abierto semanas. Si el shader recibe los segundos desde que cargó, a la semana uTime pasa 600 000 y los floats vecinos están a <b>1/16 s</b>: la animación avanza a saltos. Se acota en la CPU con el período del loop.
+        </>
+      ),
+      code: 'const LOOP = 1 // período de la animación, en segundos\nuniforms.uTime.value = (performance.now() / 1000) % LOOP',
+      Demo: KioskWave,
+    },
+    {
+      tag: 'Juegos',
+      title: 'Lejos del origen, todo tiembla',
+      body: (
+        <>
+          Las posiciones son floats de 32 bits. A 100 km del origen los vecinos están a unos <b>8 mm</b> y a 10 000 km, a 1 m: la cámara y los personajes vibran. Los juegos de mundos enormes (Kerbal Space Program, por ejemplo) mueven todo el mundo para que la cámara quede siempre cerca del 0.
+        </>
+      ),
+    },
+    {
+      tag: 'Web',
+      title: 'mediump en el celular',
+      body: (
+        <>
+          Un piso de 4000 unidades calculado en un fragment shader <b>mediump</b> tiene vecinos a 2 unidades: la textura tiembla y se pixela en un celular, y en la compu se ve perfecto. Se trabaja con coordenadas chicas o se pide highp; three.js dice cuál consiguió.
+        </>
+      ),
+      code: "precision highp float; // al principio del fragment shader\nrenderer.capabilities.precision // 'highp' o 'mediump'",
     },
   ],
   video: { title: 'Problemas de precisión en WebGL2', source: 'WebGL2 Fundamentals (artículo, en inglés)', url: 'https://webgl2fundamentals.org/webgl/lessons/webgl-precision-issues.html' },
