@@ -1,14 +1,14 @@
-import re,sys,os
+import re,os
+# Escanea src/lessons/m01, m02, m03… y regenera registry.ts y routes.ts.
 lessons=[]
-for f in sorted(os.listdir('src/lessons/m01'))+[ 'M02:'+x for x in sorted(os.listdir('src/lessons/m02'))]:
-    mod='m01'
-    if f.startswith('M02:'):
-        mod='m02'; f=f[4:]
-    if not f.endswith('.tsx'): continue
-    src=open(f'src/lessons/{mod}/{f}').read()
-    m=re.search(r"defineLesson<S>\(\{\s*id: '([^']+)',\s*module: '([^']+)',\s*slug: '([^']+)',\s*number: '[^']+',\s*title: '([^']+)'",src)
-    if not m: print('NO MATCH',f); continue
-    lessons.append((mod,f[:-4],m.group(1),m.group(3),m.group(4)))
+mods=sorted(d for d in os.listdir('src/lessons') if re.fullmatch(r'm\d\d',d))
+for mod in mods:
+    for f in sorted(os.listdir(f'src/lessons/{mod}')):
+        if not f.endswith('.tsx'): continue
+        src=open(f'src/lessons/{mod}/{f}').read()
+        m=re.search(r"defineLesson<S>\(\{\s*id: '([^']+)',\s*module: '([^']+)',\s*slug: '([^']+)',\s*number: '[^']+',\s*title: '([^']+)'",src)
+        if not m: print('NO MATCH',f); continue
+        lessons.append((mod,f[:-4],m.group(1),m.group(3),m.group(4)))
 imports="\n".join(f"import {mod}_{f[:2]} from './{mod}/{f}'" for mod,f,_,_,_ in lessons)
 arr=", ".join(f"{mod}_{f[:2]}" for mod,f,_,_,_ in lessons)
 p='src/lessons/registry.ts'

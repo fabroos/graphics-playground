@@ -262,10 +262,10 @@ export function FunctionPlot({ f, x0, x1, n = 200, color = C.ink, width = 2.5, d
   return <Polyline points={pts} color={color} width={width} dashed={dashed} opacity={opacity} />
 }
 
-export function Text({ at, children, color = C.ink, size = 13, anchor = 'start', dx = 0, dy = 0, weight = 500, mono = true }: { at: P2; children: ReactNode; color?: string; size?: number; anchor?: 'start' | 'middle' | 'end'; dx?: number; dy?: number; weight?: number; mono?: boolean }) {
+export function Text({ at, children, color = C.ink, size = 13, anchor = 'start', dx = 0, dy = 0, weight = 500, mono = true, halo = 'white' }: { at: P2; children: ReactNode; color?: string; size?: number; anchor?: 'start' | 'middle' | 'end'; dx?: number; dy?: number; weight?: number; mono?: boolean; halo?: string }) {
   const { sx, sy } = usePlot()
   return (
-    <text x={sx(at[0]) + dx} y={sy(at[1]) + dy} fill={color} fontSize={size} textAnchor={anchor} fontWeight={weight} className={mono ? 'font-mono' : undefined} pointerEvents="none" style={{ paintOrder: 'stroke', stroke: 'white', strokeWidth: 4, strokeLinejoin: 'round' }}>
+    <text x={sx(at[0]) + dx} y={sy(at[1]) + dy} fill={color} fontSize={size} textAnchor={anchor} fontWeight={weight} className={mono ? 'font-mono' : undefined} pointerEvents="none" style={{ paintOrder: 'stroke', stroke: halo, strokeWidth: 4, strokeLinejoin: 'round' }}>
       {children}
     </text>
   )
