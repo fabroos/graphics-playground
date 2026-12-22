@@ -42,6 +42,8 @@ for (const lesson of LESSONS as unknown as Lesson<Plain>[]) {
       const el = render(lesson, lesson.initial)
       expect(el.querySelector('svg')).not.toBeNull()
       expect(el.textContent?.length).toBeGreaterThan(0)
+      // las demos con WebGL no deben mostrar errores de shader/contexto
+      expect(el.querySelector('[data-gl-error]')?.textContent ?? null).toBeNull()
     })
 
     it('renderiza cada paso del modo play', () => {

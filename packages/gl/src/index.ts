@@ -95,11 +95,11 @@ export function createVAO(gl: WebGL2RenderingContext, program: WebGLProgram, att
   for (const [name, spec] of Object.entries(attribs)) {
     const loc = gl.getAttribLocation(program, name)
     if (loc < 0) continue
-    buffers[name] = createBuffer(gl, spec.data)
+    buffers[name] = createBuffer(gl, spec.data as BufferSource)
     gl.enableVertexAttribArray(loc)
     gl.vertexAttribPointer(loc, spec.size, gl.FLOAT, false, 0, 0)
   }
-  if (indices) buffers.__index = createBuffer(gl, indices, gl.ELEMENT_ARRAY_BUFFER)
+  if (indices) buffers.__index = createBuffer(gl, indices as BufferSource, gl.ELEMENT_ARRAY_BUFFER)
   gl.bindVertexArray(null)
   return { vao, buffers }
 }

@@ -23,7 +23,7 @@ export function winding2D(a: ReadonlyVec, b: ReadonlyVec, c: ReadonlyVec, eps = 
 }
 
 /** Coordenadas baricéntricas (u, v, w) de p respecto del triángulo abc (2D). Suman 1. */
-export function barycentric2D(out: { [i: number]: number }, p: ReadonlyVec, a: ReadonlyVec, b: ReadonlyVec, c: ReadonlyVec) {
+export function barycentric2D<T extends { [i: number]: number }>(out: T, p: ReadonlyVec, a: ReadonlyVec, b: ReadonlyVec, c: ReadonlyVec) {
   const area = signedArea2D(a, b, c)
   if (Math.abs(area) < 1e-12) {
     out[0] = out[1] = out[2] = NaN

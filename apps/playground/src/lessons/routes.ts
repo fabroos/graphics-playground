@@ -14,4 +14,7 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm01.12', module: 'm01', slug: 'cambio-de-base', title: 'Cambio de base' },
   { id: 'm01.13', module: 'm01', slug: 'euler-y-cuaterniones', title: 'Ángulos de Euler y cuaterniones' },
   { id: 'm01.14', module: 'm01', slug: 'derivadas-y-gradientes', title: 'Derivadas y gradientes' },
+  { id: 'm02.01', module: 'm02', slug: 'el-pipeline', title: 'El pipeline, paso a paso' },
+  { id: 'm02.02', module: 'm02', slug: 'rasterizacion', title: 'Rasterización' },
+  { id: 'm02.03', module: 'm02', slug: 'triangulo-webgl2', title: 'Un triángulo en WebGL2' },
 ]

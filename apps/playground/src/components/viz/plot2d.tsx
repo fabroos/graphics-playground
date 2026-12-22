@@ -37,12 +37,14 @@ interface Plot2DProps {
   className?: string
   onBackgroundPointer?: (p: [number, number], e: RPointerEvent<SVGRectElement>) => void
   ariaLabel?: string
+  /** Sin fondo: para superponer sobre un canvas. */
+  transparent?: boolean
 }
 
 /** Lienzo 2D en coordenadas del mundo (y hacia arriba). */
 const px = (v: number) => Math.round(v * 100) / 100
 
-export function Plot2D({ view, width = 640, height = 480, grid = 1, axes = true, ticks = true, children, className, onBackgroundPointer, ariaLabel }: Plot2DProps) {
+export function Plot2D({ view, width = 640, height = 480, grid = 1, axes = true, ticks = true, children, className, onBackgroundPointer, ariaLabel, transparent }: Plot2DProps) {
   const svgRef = useRef<SVGSVGElement>(null)
   const uid = useId().replace(/:/g, '')
   const [colors, setColors] = useState<string[]>(() => Object.values(C))
@@ -94,7 +96,7 @@ export function Plot2D({ view, width = 640, height = 480, grid = 1, axes = true,
           </marker>
         ))}
       </defs>
-      <rect x={0} y={0} width={width} height={height} fill={C.bg} onPointerDown={onBackgroundPointer ? (e) => onBackgroundPointer(toWorld(e.clientX, e.clientY), e) : undefined} />
+      <rect x={0} y={0} width={width} height={height} fill={transparent ? 'transparent' : C.bg} pointerEvents={transparent && !onBackgroundPointer ? 'none' : undefined} onPointerDown={onBackgroundPointer ? (e) => onBackgroundPointer(toWorld(e.clientX, e.clientY), e) : undefined} />
       <g pointerEvents="none">
         {gridLines}
         {axes && (

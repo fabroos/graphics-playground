@@ -164,7 +164,7 @@ export function depthPasses(func: DepthFunc, incoming: number, stored: number) {
 
 export type BlendMode = 'replace' | 'alpha' | 'additive'
 /** Mezcla un color RGBA (0..1) sobre el destino. 'alpha' = SRC_ALPHA, ONE_MINUS_SRC_ALPHA. */
-export function blend(src: readonly number[], dst: readonly number[], mode: BlendMode): [number, number, number, number] {
+export function blend(src: ArrayLike<number>, dst: ArrayLike<number>, mode: BlendMode): [number, number, number, number] {
   if (mode === 'replace') return [src[0], src[1], src[2], src[3]]
   if (mode === 'additive') return [Math.min(1, src[0] * src[3] + dst[0]), Math.min(1, src[1] * src[3] + dst[1]), Math.min(1, src[2] * src[3] + dst[2]), Math.min(1, src[3] + dst[3])]
   const a = src[3]
