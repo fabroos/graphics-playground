@@ -27,4 +27,5 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm03.02', module: 'm03', slug: 'swizzling', title: 'Swizzling' },
   { id: 'm03.03', module: 'm03', slug: 'step-smoothstep-mix', title: 'step, smoothstep y mix' },
   { id: 'm03.04', module: 'm03', slug: 'fract-mod', title: 'fract y mod: repetir' },
+  { id: 'm03.05', module: 'm03', slug: 'shaping-functions', title: 'Shaping functions' },
 ]
