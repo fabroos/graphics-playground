@@ -28,8 +28,31 @@ correctos, no para evaluar al que aprende.
   14 lecciones: algunas entradas se juntaron (por ejemplo, escalares/vectores/matrices como
   datos) porque una demo por concepto se entendía mejor así.
 - **Módulo 02 completo** (11 lecciones, con índices y "reproducir un frame").
-- **Módulo 03**: 16 lecciones. Queda "Funciones built-in" como "Próximamente" (ver
-  `ROADMAP.md`).
+- **Módulo 03 completo** (17 lecciones). "Funciones built-in" quedó al final y como una sola
+  demo (la rueda de color HSB del plan), no como un catálogo de funciones sueltas.
+- **Módulo 04**: el plan tenía 13 entradas más la práctica; quedaron 9 lecciones. La cadena
+  de espacios es **una** demo multivista (04.01) en lugar de una lección por espacio, y el
+  puente a three (04.13 en el plan) es 04.07. 04.06 no repite 02.10 (memoria, caché,
+  winding): se centra en que un vértice es la tupla entera (costuras de uv, bordes duros). Y
+  04.08 no repite 02.02 (edge functions): trata las baricéntricas como coordenadas (grilla,
+  ejes, pesos negativos, wireframe).
+- **04.03 y la regla de los bordes**: SwiftShader ajusta los bordes a subpíxeles, y un borde
+  horizontal del piso que caía justo en una fila de centros de píxel daba filas enteras
+  distintas entre la GPU y el gemelo. La cámara tiene un giro chico (0.16 rad) y el piso un
+  corrimiento no redondo; con eso el peor caso bajó a 31 px de 6144.
+- **04.03, la ortográfica como límite**: con perspectiva y fov → 0 (cámara lejísimos) la
+  imagen converge despacio a la ortográfica (fov 1° da 6.6 % de píxeles distintos, 0.4° da
+  3.6 %). El desafío acepta < 5 %.
+- **04.05 (tangent space)**: el relieve es una función suave (almohadillas sin²) con su
+  derivada exacta, no un mapa con bordes duros: con juntas finas, la GPU y el gemelo diferían
+  en > 1 % de píxeles. Con uv espejadas, las dos mitades tienen vértices propios en la
+  costura (si se comparten, se promedian tangentes opuestas).
+- **04.07 y 04.09 usan three.js de verdad** para el render, así que no tienen gemelo: los
+  cubre el smoke test en Chromium, y los desafíos se chequean con el estado (rango de
+  índices, IoU de la cobertura por muestreo). En 04.07 la "copia en la GPU" es parte del
+  estado (no un buffer persistente) para que el scrub del modo play sea determinístico. El
+  itemSize solo ofrece 3 y 2: con 4 el index buffer apunta a vértices que no existen, y qué
+  hace WebGL2 ahí depende del driver.
 - **03.10 (precisión)** emula `mediump` redondeando la mantisa a 10 bits (el mismo truco con
   `floatBitsToUint` en GLSL y con `Float32Array`/`Uint32Array` en TS). Así el artefacto se ve
   igual en cualquier GPU; en desktop `mediump` real suele ser `highp`.
@@ -103,5 +126,8 @@ correctos, no para evaluar al que aprende.
   verificar; en 03.13 se usó el artículo de Chris Wellons (de donde sale `lowbias32`).
 - 02.11 enlaza pixelmatch (Mapbox) y la guía de comparación visual de Playwright, las dos en
   inglés.
+- three.js manual: los links viejos `#en/...` redirigen; se usa `#custom-buffergeometry`
+  (verificado contra `manual/pages/custom-buffergeometry.html`).
+- docs.gl reemplaza a las páginas de referencia de Khronos (403) en 03.17.
 - Scratchapixel respondió 403 o timeout para algunas páginas, así que en esas lecciones se usó
   otro recurso (Fabian Giesen, LearnOpenGL, webgl2fundamentals).

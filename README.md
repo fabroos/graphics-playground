@@ -46,10 +46,11 @@ como "conceptos confirmados" en la barra lateral y en la home.
 | --- | --- |
 | 01 · Fundamentos matemáticos | 14: vectores, magnitud, producto punto, producto cruz, distancias y ángulos, trigonometría, lerp, remap, funciones no lineales, matrices, composición, cambio de base, Euler y cuaterniones, derivadas y gradientes |
 | 02 · GPU y pipeline gráfico | 11: el pipeline paso a paso, rasterización, un triángulo en WebGL2, un cubo con depth y culling, clipping contra el plano near, interpolación con corrección de perspectiva, blending y transparencia, buffers/VAOs/draw calls, paralelismo CPU vs GPU, índices y element buffers, reproducir un frame (diff de píxeles) |
-| 03 · GLSL y shaders | 16: coordenadas UV, swizzling, step/smoothstep/mix, fract y mod, shaping functions, SDF formas básicas, vertex vs fragment, attributes/uniforms/varyings, tipos y constructores, precisión highp/mediump, SDF avanzadas (contorno, glow, smooth min), patrones procedurales, azar y hashing, value y gradient noise, fBm, transformar el dominio (warping) |
-| 04–08 | Planificados (se ven en la home como "Próximamente") |
+| 03 · GLSL y shaders | 17: coordenadas UV, swizzling, step/smoothstep/mix, fract y mod, shaping functions, SDF formas básicas, vertex vs fragment, attributes/uniforms/varyings, tipos y constructores, precisión highp/mediump, SDF avanzadas (contorno, glow, smooth min), patrones procedurales, azar y hashing, value y gradient noise, fBm, transformar el dominio (warping), funciones built-in (rueda de color) |
+| 04 · Geometría y espacios | 9: la cadena de espacios (local → mundo → vista → clip → NDC → pantalla), coordenadas homogéneas, perspectiva y ortográfica, normales de cara y de vértice, tangentes y tangent space, geometría indexada y no indexada, BufferGeometry y BufferAttribute (three.js), coordenadas baricéntricas, construir una geometría desde cero |
+| 05–08 | Planificados (se ven en la home como "Próximamente") |
 
-En total son 41 lecciones, 117 desafíos y 135 preguntas.
+En total son 51 lecciones, 147 desafíos y 174 preguntas.
 
 ### Lecciones de shaders (módulo 03)
 
@@ -77,6 +78,22 @@ Algunas piezas que aparecieron en la segunda mitad del módulo:
   `Math.imul`), gradient noise quíntico y fBm se exportan de 03.13–03.15 y se reusan en las
   lecciones siguientes.
 
+### Geometría y espacios (módulo 04)
+
+- **La cadena de espacios** (`src/lib/spaces.ts`): model, view (= `lookAt`) y projection
+  propias, `chain()` que devuelve el vértice en cada espacio y `drawnAt()` para el morph
+  continuo entre etapas de 04.01. Un test las compara con `matrixWorldInverse`,
+  `projectionMatrix` y `Vector3.project` de three.
+- **Mallas** (`src/lib/meshes.ts`): cajas, piso a cuadros, sopas de triángulos (esfera,
+  cilindro, cubo), normales con ángulo de corte y `computeTangents` (con el signo w), con
+  tests propios.
+- **`MeshStage` con depth test**: la GPU y el gemelo por software usan el mismo depth buffer
+  (LESS, limpio en 1), así 04.03–04.06 son escenas 3D comparadas píxel a píxel.
+- **Matrices en vivo** (`components/viz/matrix.tsx`: `Mat4View`, `VecRow`).
+- **three.js entra en 04.07**: el render de esa lección y del editor de 04.09 es three de
+  verdad (`BufferGeometry`, `setIndex`, `setDrawRange`, `needsUpdate`, `toNonIndexed`,
+  `computeVertexNormals`), con cada llamada al lado de su equivalente en `@pg/gl`.
+
 ## Estructura
 
 ```
@@ -88,6 +105,7 @@ apps/playground   Next.js (App Router) + Tailwind
   src/lessons/    una lección = un archivo .tsx con demo, pasos, comparaciones, desafíos, preguntas y video
   src/components/ motor de lecciones (play, desafíos, preguntas) y visualizaciones (Plot2D, Scene3D, GLCanvas, LiveShader)
   src/lib/glsl.ts funciones de GLSL en TS para los gemelos de los shaders y el diff de píxeles
+  src/lib/spaces.ts, meshes.ts  la cadena de espacios y las mallas del módulo 04
 tests/            datos de lecciones (unit) y smoke test de cada lección en Chromium
 scripts/          register-lessons.py (regenera registry.ts y routes.ts), shot.mjs (screenshots)
 ```
@@ -108,6 +126,8 @@ scripts/          register-lessons.py (regenera registry.ts y routes.ts), shot.m
   de shader.
 - **Lecciones**: datos (preguntas, desafíos, rutas) y un smoke test de render por paso y por
   desafío.
-- **Shaders y mallas (M02/M03)**: en Chromium, la salida de la GPU coincide con el gemelo en
+- **Espacios y mallas (M04)**: la cadena de espacios contra three (oráculo) y las normales y
+  tangentes de `lib/meshes`.
+- **Shaders y mallas (M02–M04)**: en Chromium, la salida de la GPU coincide con el gemelo en
   TS (≤ 1 % de píxeles con más de 3/255 de diferencia, por bordes que caen justo en el
   límite). La lección 02.11 enseña justamente cómo se calibra ese test.
