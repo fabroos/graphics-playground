@@ -17,4 +17,5 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm02.01', module: 'm02', slug: 'el-pipeline', title: 'El pipeline, paso a paso' },
   { id: 'm02.02', module: 'm02', slug: 'rasterizacion', title: 'Rasterización' },
   { id: 'm02.03', module: 'm02', slug: 'triangulo-webgl2', title: 'Un triángulo en WebGL2' },
+  { id: 'm02.04', module: 'm02', slug: 'cubo-y-depth', title: 'Un cubo: profundidad y culling' },
 ]

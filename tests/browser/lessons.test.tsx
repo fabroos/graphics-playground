@@ -40,7 +40,7 @@ for (const lesson of LESSONS as unknown as Lesson<Plain>[]) {
   describe(`${lesson.number} ${lesson.title}`, () => {
     it('renderiza en el estado inicial', () => {
       const el = render(lesson, lesson.initial)
-      expect(el.querySelector('svg')).not.toBeNull()
+      expect(el.querySelector('svg, canvas')).not.toBeNull()
       expect(el.textContent?.length).toBeGreaterThan(0)
       // las demos con WebGL no deben mostrar errores de shader/contexto
       expect(el.querySelector('[data-gl-error]')?.textContent ?? null).toBeNull()
@@ -51,7 +51,7 @@ for (const lesson of LESSONS as unknown as Lesson<Plain>[]) {
       lesson.steps.forEach((step, i) => {
         state = { ...state, ...step.state }
         const el = render(lesson, state, { step: i })
-        expect(el.querySelector('svg'), `paso ${i}`).not.toBeNull()
+        expect(el.querySelector('svg, canvas'), `paso ${i}`).not.toBeNull()
       })
     })
 
@@ -60,7 +60,7 @@ for (const lesson of LESSONS as unknown as Lesson<Plain>[]) {
         const start = { ...lesson.initial, ...ch.setup }
         render(lesson, start, { challenge: ch })
         const el = render(lesson, { ...start, ...ch.solution }, { challenge: ch })
-        expect(el.querySelector('svg'), ch.id).not.toBeNull()
+        expect(el.querySelector('svg, canvas'), ch.id).not.toBeNull()
       }
     })
   })

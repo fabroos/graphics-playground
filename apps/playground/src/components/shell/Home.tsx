@@ -71,6 +71,7 @@ export function Home() {
                   <p className="mt-3 inline-block rounded-full bg-zinc-100 px-2.5 py-0.5 font-mono text-[11px] text-zinc-500">{m.stack}</p>
                 </div>
                 {has ? (
+                  <div>
                   <ul className="grid content-start gap-1 sm:grid-cols-2">
                     {m.lessons.map((l) => {
                       const total = l.questions.length + l.challenges.length
@@ -88,6 +89,19 @@ export function Home() {
                       )
                     })}
                   </ul>
+                  {m.planned.length > 0 && (
+                    <div className="mt-4 border-t border-zinc-100 px-3 pt-4">
+                      <p className="text-[12.5px] font-medium text-zinc-400">Próximamente en este módulo</p>
+                      <ul className="mt-2 flex flex-wrap gap-1.5">
+                        {m.planned.map((t) => (
+                          <li key={t} className="rounded-full px-2.5 py-1 text-[12px] text-zinc-400 ring-1 ring-zinc-200">
+                            {t}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  </div>
                 ) : (
                   <div>
                     <p className="text-[12.5px] font-medium text-zinc-400">Próximamente</p>
