@@ -43,6 +43,7 @@ import m03_13 from './m03/13-azar-y-hashing'
 import m03_14 from './m03/14-ruido'
 import m03_15 from './m03/15-fbm'
 import m03_16 from './m03/16-transformar-el-dominio'
+import m03_17 from './m03/17-funciones-built-in'
 import m04_01 from './m04/01-cadena-de-espacios'
 import m04_02 from './m04/02-coordenadas-homogeneas'
 import m04_03 from './m04/03-perspectiva-y-ortografica'
@@ -54,7 +55,7 @@ import m04_08 from './m04/08-baricentricas'
 import m04_09 from './m04/09-construir-una-geometria'
 
 /** Todas las lecciones construidas, en orden. */
-export const LESSONS: Lesson<Plain>[] = [m01_01, m01_02, m01_03, m01_04, m01_05, m01_06, m01_07, m01_08, m01_09, m01_10, m01_11, m01_12, m01_13, m01_14, m02_01, m02_02, m02_03, m02_04, m02_05, m02_06, m02_07, m02_08, m02_09, m02_10, m02_11, m03_01, m03_02, m03_03, m03_04, m03_05, m03_06, m03_07, m03_08, m03_09, m03_10, m03_11, m03_12, m03_13, m03_14, m03_15, m03_16, m04_01, m04_02, m04_03, m04_04, m04_05, m04_06, m04_07, m04_08, m04_09]
+export const LESSONS: Lesson<Plain>[] = [m01_01, m01_02, m01_03, m01_04, m01_05, m01_06, m01_07, m01_08, m01_09, m01_10, m01_11, m01_12, m01_13, m01_14, m02_01, m02_02, m02_03, m02_04, m02_05, m02_06, m02_07, m02_08, m02_09, m02_10, m02_11, m03_01, m03_02, m03_03, m03_04, m03_05, m03_06, m03_07, m03_08, m03_09, m03_10, m03_11, m03_12, m03_13, m03_14, m03_15, m03_16, m03_17, m04_01, m04_02, m04_03, m04_04, m04_05, m04_06, m04_07, m04_08, m04_09]
 
 export interface ModuleWithLessons extends ModuleInfo {
   lessons: Lesson<Plain>[]

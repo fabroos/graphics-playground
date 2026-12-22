@@ -41,6 +41,7 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm03.14', module: 'm03', slug: 'ruido', title: 'Ruido: value y gradient noise' },
   { id: 'm03.15', module: 'm03', slug: 'fbm', title: 'fBm: ruido en octavas' },
   { id: 'm03.16', module: 'm03', slug: 'transformar-el-dominio', title: 'Transformar el dominio (warping)' },
+  { id: 'm03.17', module: 'm03', slug: 'funciones-built-in', title: 'Funciones built-in' },
   { id: 'm04.01', module: 'm04', slug: 'cadena-de-espacios', title: 'La cadena de espacios' },
   { id: 'm04.02', module: 'm04', slug: 'coordenadas-homogeneas', title: 'Coordenadas homogéneas' },
   { id: 'm04.03', module: 'm04', slug: 'perspectiva-y-ortografica', title: 'Perspectiva y ortográfica' },
