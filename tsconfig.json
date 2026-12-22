@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node", "@vitest/browser-playwright"],
+    "jsx": "react-jsx",
+    "baseUrl": ".",
+    "paths": { "@/*": ["apps/playground/src/*"] }
+  },
+  "include": ["packages/*/src", "packages/*/test", "tests", "vitest.config.ts"]
+}

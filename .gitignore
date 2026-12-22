@@ -1,0 +1,12 @@
+node_modules
+.next
+.studio
+dist
+coverage
+*.tsbuildinfo
+.DS_Store
+.context
+.vitest-attachments
+__screenshots__
+test-results
+next-env.d.ts

@@ -1,0 +1,12 @@
+{
+  "name": "@pg/gl",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./soft": "./src/soft/index.ts"
+  },
+  "sideEffects": false,
+  "dependencies": { "@pg/math": "workspace:*" }
+}
