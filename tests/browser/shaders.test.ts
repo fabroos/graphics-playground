@@ -5,11 +5,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import { renderShaderPixels, type ShaderDef } from '@/components/viz/shader'
+import { meshTwinPixels, renderMeshPixels, type MeshDef } from '@/components/viz/mesh'
 import { twinPixels } from '@/lib/glsl'
 import type { Lesson } from '@/lessons/types'
 import type { Plain } from '@/lib/tween'
 
-type Mod = { default: Lesson<Plain>; shader?: ShaderDef<Plain> }
+type Mod = { default: Lesson<Plain>; shader?: ShaderDef<Plain>; mesh?: MeshDef<Plain> }
 const mods = import.meta.glob<Mod>('../../apps/playground/src/lessons/m03/*.tsx', { eager: true })
 
 function states(lesson: Lesson<Plain>) {
@@ -28,15 +29,21 @@ function states(lesson: Lesson<Plain>) {
   return out
 }
 
+function render(mod: Mod, s: Plain): [Uint8Array, Uint8Array, number, number] {
+  if (mod.shader) {
+    const def = mod.shader, w = 96, h = Math.round(96 / def.aspect)
+    return [renderShaderPixels(def.body(s), def.uniforms(s), w, h), twinPixels(def.twin(s), w, h), w, h]
+  }
+  const def = mod.mesh!, w = 96, h = Math.round(96 / def.aspect)
+  return [renderMeshPixels(def, s, w, h), meshTwinPixels(def, s, w, h), w, h]
+}
+
 for (const [path, mod] of Object.entries(mods)) {
-  const def = mod.shader
-  if (!def) continue
+  if (!mod.shader && !mod.mesh) continue
   describe(`${mod.default.number} ${mod.default.title} (GPU = gemelo)`, () => {
     for (const [name, s] of states(mod.default)) {
       it(name, () => {
-        const w = 96, h = Math.round(96 / def.aspect)
-        const gpu = renderShaderPixels(def.body(s), def.uniforms(s), w, h)
-        const ts = twinPixels(def.twin(s), w, h)
+        const [gpu, ts, w, h] = render(mod, s)
         let bad = 0
         for (let i = 0; i < gpu.length; i += 4) if ([0, 1, 2].some((k) => Math.abs(gpu[i + k] - ts[i + k]) > 3)) bad++
         // Tolerancia: algún píxel justo sobre un borde puede caer del otro lado por precisión.

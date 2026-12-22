@@ -29,4 +29,5 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm03.04', module: 'm03', slug: 'fract-mod', title: 'fract y mod: repetir' },
   { id: 'm03.05', module: 'm03', slug: 'shaping-functions', title: 'Shaping functions' },
   { id: 'm03.06', module: 'm03', slug: 'sdf-formas-basicas', title: 'SDF: formas básicas' },
+  { id: 'm03.07', module: 'm03', slug: 'vertex-vs-fragment', title: 'Vertex shader vs fragment shader' },
 ]
