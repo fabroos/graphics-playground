@@ -22,9 +22,10 @@ import m02_03 from './m02/03-triangulo-webgl'
 import m02_04 from './m02/04-cubo-depth'
 import m02_05 from './m02/05-clipping-near'
 import m02_06 from './m02/06-interpolacion-perspectiva'
+import m02_07 from './m02/07-blending'
 
 /** Todas las lecciones construidas, en orden. */
-export const LESSONS: Lesson<Plain>[] = [m01_01, m01_02, m01_03, m01_04, m01_05, m01_06, m01_07, m01_08, m01_09, m01_10, m01_11, m01_12, m01_13, m01_14, m02_01, m02_02, m02_03, m02_04, m02_05, m02_06]
+export const LESSONS: Lesson<Plain>[] = [m01_01, m01_02, m01_03, m01_04, m01_05, m01_06, m01_07, m01_08, m01_09, m01_10, m01_11, m01_12, m01_13, m01_14, m02_01, m02_02, m02_03, m02_04, m02_05, m02_06, m02_07]
 
 export interface ModuleWithLessons extends ModuleInfo {
   lessons: Lesson<Plain>[]

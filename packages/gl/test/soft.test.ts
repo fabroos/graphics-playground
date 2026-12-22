@@ -93,6 +93,18 @@ describe('soft: interpolación, depth, blend', () => {
   })
 })
 
+describe('soft: depthWrite', () => {
+  it('sin escribir profundidad, lo de atrás se dibuja aunque venga después', () => {
+    const tri = (z: number, c: number[]) => [v(-1, -1, z, 1, c), v(3, -1, z, 1, c), v(-1, 3, z, 1, c)]
+    const fb = createFramebuffer(4, 4)
+    drawTriangles(fb, [...tri(-0.5, [1, 0, 0]), ...tri(0.5, [0, 0, 1])], { width: 4, height: 4, depth: 'less', depthWrite: false })
+    expect(Array.from(fb.color.subarray(0, 3))).toEqual([0, 0, 1])
+    const fb2 = createFramebuffer(4, 4)
+    drawTriangles(fb2, [...tri(-0.5, [1, 0, 0]), ...tri(0.5, [0, 0, 1])], { width: 4, height: 4, depth: 'less' })
+    expect(Array.from(fb2.color.subarray(0, 3))).toEqual([1, 0, 0])
+  })
+})
+
 describe('geometría y utilidades', () => {
   it('cubo: 24 vértices, 12 triángulos, todos CCW vistos desde afuera', () => {
     const c = cube()

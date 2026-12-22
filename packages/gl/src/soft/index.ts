@@ -179,6 +179,8 @@ export interface DrawOptions {
   viewport?: Viewport
   cull?: CullMode
   depth?: DepthFunc | false
+  /** Escribir la profundidad de los fragmentos que pasan (gl.depthMask). Default: true. */
+  depthWrite?: boolean
   blend?: BlendMode
 }
 
@@ -225,7 +227,7 @@ export function drawTriangles(fb: Framebuffer, verts: ClipVertex[], opts: DrawOp
         const c = interpolatePerspective(f.bary, tri.map((v) => v.attrs), tri.map((v) => v.pos[3]))
         const src = c.length >= 4 ? c : [c[0], c[1], c[2], 1]
         fb.color.set(blend(src, fb.color.subarray(i * 4, i * 4 + 4), opts.blend ?? 'replace'), i * 4)
-        if (opts.depth) fb.depth[i] = z
+        if (opts.depth && opts.depthWrite !== false) fb.depth[i] = z
         stats.fragments++
       }
     }
