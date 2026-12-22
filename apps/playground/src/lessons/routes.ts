@@ -49,4 +49,5 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm04.06', module: 'm04', slug: 'geometria-indexada', title: 'Geometría indexada y no indexada' },
   { id: 'm04.07', module: 'm04', slug: 'buffergeometry', title: 'BufferGeometry y BufferAttribute' },
   { id: 'm04.08', module: 'm04', slug: 'baricentricas', title: 'Coordenadas baricéntricas' },
+  { id: 'm04.09', module: 'm04', slug: 'construir-una-geometria', title: 'Construir una geometría desde cero' },
 ]
