@@ -36,4 +36,5 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm03.11', module: 'm03', slug: 'sdf-avanzado', title: 'SDF: contornos, glow y smooth min' },
   { id: 'm03.12', module: 'm03', slug: 'patrones', title: 'Patrones procedurales' },
   { id: 'm03.13', module: 'm03', slug: 'azar-y-hashing', title: 'Azar y hashing' },
+  { id: 'm03.14', module: 'm03', slug: 'ruido', title: 'Ruido: value y gradient noise' },
 ]
