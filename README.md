@@ -165,3 +165,7 @@ scripts/          register-lessons.py (regenera registry.ts y routes.ts), shot.m
 - **Shaders y mallas (M02–M04)**: en Chromium, la salida de la GPU coincide con el gemelo en
   TS (≤ 1 % de píxeles con más de 3/255 de diferencia, por bordes que caen justo en el
   límite). La lección 02.11 enseña justamente cómo se calibra ese test.
+
+## Licencia
+
+[MIT](LICENSE) © 2026 Fabrizio Signoretta.
