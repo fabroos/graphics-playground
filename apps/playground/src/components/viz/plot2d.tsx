@@ -40,13 +40,16 @@ interface Plot2DProps {
 }
 
 /** Lienzo 2D en coordenadas del mundo (y hacia arriba). */
+const px = (v: number) => Math.round(v * 100) / 100
+
 export function Plot2D({ view, width = 640, height = 480, grid = 1, axes = true, ticks = true, children, className, onBackgroundPointer, ariaLabel }: Plot2DProps) {
   const svgRef = useRef<SVGSVGElement>(null)
   const uid = useId().replace(/:/g, '')
   const [colors, setColors] = useState<string[]>(() => Object.values(C))
   const k = width / (view.x[1] - view.x[0])
-  const sx = useCallback((x: number) => ((x - view.x[0]) / (view.x[1] - view.x[0])) * width, [view.x, width])
-  const sy = useCallback((y: number) => height - ((y - view.y[0]) / (view.y[1] - view.y[0])) * height, [view.y, height])
+  // Redondeo a 1/100 px: Node y el navegador difieren en los últimos dígitos de sin/cos y eso rompe la hidratación.
+  const sx = useCallback((x: number) => px(((x - view.x[0]) / (view.x[1] - view.x[0])) * width), [view.x, width])
+  const sy = useCallback((y: number) => px(height - ((y - view.y[0]) / (view.y[1] - view.y[0])) * height), [view.y, height])
   const toWorld = useCallback(
     (cx: number, cy: number): [number, number] => {
       const svg = svgRef.current

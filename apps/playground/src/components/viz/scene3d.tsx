@@ -59,7 +59,8 @@ export function Scene3D({ width = 640, height = 480, yaw: yawProp, pitch: pitchP
       project: (p) => {
         vec4.transformMat4(tmp, [p[0], p[1], p[2], 1], vp)
         const w = tmp[3]
-        return [((tmp[0] / w) * 0.5 + 0.5) * width, (1 - ((tmp[1] / w) * 0.5 + 0.5)) * height, w]
+        // redondeado: evita diferencias de hidratación entre Node y el navegador
+        return [Math.round(((tmp[0] / w) * 0.5 + 0.5) * width * 100) / 100, Math.round((1 - ((tmp[1] / w) * 0.5 + 0.5)) * height * 100) / 100, w]
       },
       arrowId: (color) => `a3-${uid}-${color.replace('#', '')}`,
     }

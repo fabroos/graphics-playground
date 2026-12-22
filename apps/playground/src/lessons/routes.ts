@@ -13,4 +13,5 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm01.11', module: 'm01', slug: 'componer-transformaciones', title: 'Componer transformaciones: el orden importa' },
   { id: 'm01.12', module: 'm01', slug: 'cambio-de-base', title: 'Cambio de base' },
   { id: 'm01.13', module: 'm01', slug: 'euler-y-cuaterniones', title: 'Ángulos de Euler y cuaterniones' },
+  { id: 'm01.14', module: 'm01', slug: 'derivadas-y-gradientes', title: 'Derivadas y gradientes' },
 ]
