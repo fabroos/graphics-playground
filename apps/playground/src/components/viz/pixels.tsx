@@ -1,4 +1,5 @@
 'use client'
+import { useEffect, useRef } from 'react'
 import type { Framebuffer } from '@pg/gl/soft'
 import { usePlot } from './plot2d'
 
@@ -67,3 +68,27 @@ export function PixelGrid({ rect, highlight, centers, color = '#e4e4e7', hlColor
 /** Mundo ↔ píxeles de ventana (en unidades de píxel, y hacia arriba). */
 export const worldToPixel = (rect: PixelRect, p: readonly number[]): [number, number] => [((p[0] - rect.x0) / (rect.x1 - rect.x0)) * rect.cols, ((p[1] - rect.y0) / (rect.y1 - rect.y0)) * rect.rows]
 export const pixelToWorld = (rect: PixelRect, p: readonly number[]): [number, number] => [rect.x0 + (p[0] / rect.cols) * (rect.x1 - rect.x0), rect.y0 + (p[1] / rect.rows) * (rect.y1 - rect.y0)]
+
+/**
+ * Framebuffer de software pintado en un <canvas> 2D (rápido para miles de píxeles), escalado
+ * con `image-rendering: pixelated` para que se vean los píxeles. Fila 0 = abajo, como en GL.
+ */
+export function FramebufferCanvas({ fb, className, background = [250, 250, 249] }: { fb: Framebuffer; className?: string; background?: [number, number, number] }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const cv = ref.current
+    const ctx = cv?.getContext('2d')
+    if (!cv || !ctx) return
+    const img = ctx.createImageData(fb.width, fb.height)
+    for (let y = 0; y < fb.height; y++)
+      for (let x = 0; x < fb.width; x++) {
+        const src = (y * fb.width + x) * 4
+        const dst = ((fb.height - 1 - y) * fb.width + x) * 4
+        const a = Math.max(0, Math.min(1, fb.color[src + 3]))
+        for (let k = 0; k < 3; k++) img.data[dst + k] = Math.round(to255(fb.color[src + k]) * a + background[k] * (1 - a))
+        img.data[dst + 3] = 255
+      }
+    ctx.putImageData(img, 0, 0)
+  })
+  return <canvas ref={ref} width={fb.width} height={fb.height} className={className} style={{ width: '100%', height: 'auto', display: 'block', imageRendering: 'pixelated' }} />
+}

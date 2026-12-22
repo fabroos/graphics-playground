@@ -19,4 +19,5 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm02.03', module: 'm02', slug: 'triangulo-webgl2', title: 'Un triángulo en WebGL2' },
   { id: 'm02.04', module: 'm02', slug: 'cubo-y-depth', title: 'Un cubo: profundidad y culling' },
   { id: 'm02.05', module: 'm02', slug: 'clipping-plano-near', title: 'Clipping y el plano near' },
+  { id: 'm02.06', module: 'm02', slug: 'interpolacion-perspectiva', title: 'Interpolación con corrección de perspectiva' },
 ]
