@@ -1,5 +1,5 @@
 /**
- * Los shaders de M03 tienen un gemelo en TypeScript (con él se puntúan los desafíos).
+ * Los shaders de M03 (y las mallas de M02 que los usan) tienen un gemelo en TypeScript (con él se puntúan los desafíos).
  * Acá se verifica en una GPU real que el shader y su gemelo dan la misma imagen, en el estado
  * inicial, en cada paso del modo play y en cada desafío (inicio, solución y objetivo).
  */
@@ -12,7 +12,7 @@ import type { Plain } from '@/lib/tween'
 
 /** `compiles` y `variants`: lecciones donde algunos estados no compilan a propósito. */
 type Mod = { default: Lesson<Plain>; shader?: ShaderDef<Plain>; mesh?: MeshDef<Plain>; compiles?: (s: Plain) => boolean; variants?: Plain[] }
-const mods = import.meta.glob<Mod>('../../apps/playground/src/lessons/m03/*.tsx', { eager: true })
+const mods = import.meta.glob<Mod>('../../apps/playground/src/lessons/m0[23]/*.tsx', { eager: true })
 
 function states(lesson: Lesson<Plain>) {
   const out: Array<[string, Plain]> = [['inicial', lesson.initial]]
