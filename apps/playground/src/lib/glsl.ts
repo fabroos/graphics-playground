@@ -42,3 +42,20 @@ export function pixelDiff(a: Uint8Array, b: Uint8Array, tolerance = 10) {
   for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > tolerance || Math.abs(a[i + 1] - b[i + 1]) > tolerance || Math.abs(a[i + 2] - b[i + 2]) > tolerance) d++
   return d / (a.length / 4)
 }
+
+/** Redondea a float de 32 bits (lo que hace cada operación highp en la GPU). */
+export const f32 = Math.fround
+const fbuf = new Float32Array(1)
+const ubuf = new Uint32Array(fbuf.buffer)
+/**
+ * Emula la mantisa de mediump (half float: 11 bits significativos) redondeando un float de 32
+ * bits a 10 bits de fracción. Es la misma cuenta de bits que hace el shader con floatBitsToUint.
+ * No emula el rango (un half real se desborda arriba de 65504).
+ */
+export function mediump(x: number) {
+  fbuf[0] = x
+  ubuf[0] = ((ubuf[0] + 0x1000) & 0xffffe000) >>> 0
+  return fbuf[0]
+}
+/** Distancia al siguiente float representable (con `bits` bits de fracción). */
+export const ulp = (x: number, bits: number) => (x === 0 ? 2 ** -(bits + 14) : 2 ** (Math.floor(Math.log2(Math.abs(x))) - bits))
