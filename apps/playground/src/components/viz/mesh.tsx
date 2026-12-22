@@ -40,6 +40,8 @@ export interface MeshDef<S> {
   flat?: (s: S) => boolean
   /** Back-face culling (frente = antihorario en pantalla, como el default de GL). */
   cull?: (s: S) => boolean
+  /** Depth test (LESS), con el depth buffer limpio en 1 en cada frame. */
+  depth?: (s: S) => boolean
   /** Gemelo del vertex shader: posición en clip space y varyings (en un orden propio). */
   twinVertex: (s: S, attr: (name: string) => number[], res: readonly [number, number]) => { pos: number[]; out: number[] }
   /** Gemelo del fragment shader: varyings interpolados → color. */
@@ -66,6 +68,8 @@ export function meshTwinPixels<S>(def: MeshDef<S>, s: S, w: number, h: number) {
   const color = new Float32Array(w * h * 3)
   for (let i = 0; i < w * h; i++) color.set(def.background.slice(0, 3), i * 3)
   const flat = def.flat?.(s) ?? false
+  const useDepth = def.depth?.(s) ?? false
+  const depth = new Float64Array(w * h).fill(1)
   for (let t = 0; t + 2 < mesh.index.length; t += 3) {
     const ids = [mesh.index[t], mesh.index[t + 1], mesh.index[t + 2]]
     const tri: ClipVertex[] = ids.map((i) => ({ pos: verts[i].pos, attrs: flat ? verts[ids[2]].out : verts[i].out }))
@@ -73,6 +77,12 @@ export function meshTwinPixels<S>(def: MeshDef<S>, s: S, w: number, h: number) {
       const scr = sub.map((v) => toScreen(toNDC(v.pos), { x: 0, y: 0, w, h }))
       const r = rasterize(scr, w, h, def.cull?.(s) ? 'back' : 'none')
       for (const f of r.fragments) {
+        if (useDepth) {
+          const z = f.bary[0] * scr[0][2] + f.bary[1] * scr[1][2] + f.bary[2] * scr[2][2]
+          const k = f.y * w + f.x
+          if (!(z < depth[k])) continue
+          depth[k] = z
+        }
         const v = interpolatePerspective(f.bary, sub.map((x) => x.attrs), sub.map((x) => x.pos[3]))
         color.set(def.twinFragment(s, v, res).slice(0, 3), (f.y * w + f.x) * 3)
       }
@@ -123,7 +133,13 @@ function drawMesh<S>(c: Ctx, def: MeshDef<S>, s: S) {
   const bg = def.background
   gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
   gl.clearColor(bg[0], bg[1], bg[2], 1)
-  gl.clear(gl.COLOR_BUFFER_BIT)
+  if (def.depth?.(s)) {
+    gl.enable(gl.DEPTH_TEST)
+    gl.depthFunc(gl.LESS)
+    gl.depthMask(true)
+    gl.clearDepth(1)
+  } else gl.disable(gl.DEPTH_TEST)
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
   gl.useProgram(prog)
   setUniform(gl, prog, 'uResolution', [gl.drawingBufferWidth, gl.drawingBufferHeight])
   for (const [k, v] of Object.entries(def.uniforms(s))) setUniform(gl, prog, k, v as UniformValue)

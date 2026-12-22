@@ -12,7 +12,7 @@ import type { Plain } from '@/lib/tween'
 
 /** `compiles` y `variants`: lecciones donde algunos estados no compilan a propósito. */
 type Mod = { default: Lesson<Plain>; shader?: ShaderDef<Plain>; mesh?: MeshDef<Plain>; compiles?: (s: Plain) => boolean; variants?: Plain[] }
-const mods = import.meta.glob<Mod>('../../apps/playground/src/lessons/m0[23]/*.tsx', { eager: true })
+const mods = import.meta.glob<Mod>('../../apps/playground/src/lessons/m0[234]/*.tsx', { eager: true })
 
 function states(lesson: Lesson<Plain>) {
   const out: Array<[string, Plain]> = [['inicial', lesson.initial]]

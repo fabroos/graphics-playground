@@ -43,4 +43,5 @@ export const ROUTES: Array<{ id: string; module: string; slug: string; title: st
   { id: 'm03.16', module: 'm03', slug: 'transformar-el-dominio', title: 'Transformar el dominio (warping)' },
   { id: 'm04.01', module: 'm04', slug: 'cadena-de-espacios', title: 'La cadena de espacios' },
   { id: 'm04.02', module: 'm04', slug: 'coordenadas-homogeneas', title: 'Coordenadas homogéneas' },
+  { id: 'm04.03', module: 'm04', slug: 'perspectiva-y-ortografica', title: 'Perspectiva y ortográfica' },
 ]
