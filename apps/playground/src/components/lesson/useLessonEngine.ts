@@ -1,8 +1,9 @@
 'use client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Challenge, DemoMode, Lesson } from '@/lessons/types'
-import { easeInOut, mixState, type Plain } from '@/lib/tween'
-import { progress } from '@/lib/progress'
+import { easeInOut, mixState, nearlyEqual, type Plain } from '@/lib/tween'
+import { progress, store } from '@/lib/progress'
+import { restoreState, stateSignature } from '@/lib/storage'
 
 export interface Timeline {
   starts: number[]
@@ -46,6 +47,9 @@ export function useLessonEngine(lesson: Lesson<Plain>) {
   const [t, setT] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [challengeId, setChallengeId] = useState<string | null>(null)
+  /** Pistas reveladas y "Mostrame" del desafío activo (se guardan con la sesión). */
+  const [hints, setHints] = useState(0)
+  const [shown, setShownState] = useState(false)
   const anim = useRef<number>(0)
   const tRef = useRef(0)
   tRef.current = t
@@ -152,26 +156,80 @@ export function useLessonEngine(lesson: Lesson<Plain>) {
       setPlaying(false)
       setMode('challenge')
       setChallengeId(c.id)
+      setHints(0)
+      setShownState(false)
       setState({ ...lesson.initial, ...c.setup })
     },
     [lesson.initial],
   )
   const endChallenge = useCallback(() => {
     setChallengeId(null)
+    setHints(0)
+    setShownState(false)
     setMode('free')
   }, [])
+  const revealHint = useCallback(() => setHints((h) => h + 1), [])
+  const setShown = useCallback((v: boolean) => setShownState(v), [])
 
   const reset = useCallback(() => {
     cancelAnim()
     setPlaying(false)
     setMode('free')
     setChallengeId(null)
+    setHints(0)
+    setShownState(false)
     seek(0)
     setState(lesson.initial)
   }, [lesson.initial, seek])
 
   useEffect(() => () => cancelAnim(), [])
 
-  return { state, set, mode, step, t, tl, playing, play, pause, seek, goStep, exitPlay, animateTo, challenge, startChallenge, endChallenge, reset }
+  /* ---- Persistencia: dónde quedó el usuario en esta lección ---- */
+  const sig = useMemo(() => stateSignature(lesson.initial), [lesson.initial])
+  const ready = useRef(false)
+
+  // Guardar (va antes que el efecto de restaurar: en el montaje no guarda el estado inicial
+  // encima de la sesión que todavía no se leyó).
+  useEffect(() => {
+    if (!ready.current) return
+    const pristine = mode === 'free' && Object.keys(lesson.initial).every((k) => nearlyEqual(state[k], lesson.initial[k]))
+    store.setSession(
+      lesson.id,
+      pristine
+        ? null
+        : { sig, state, mode, t: mode === 'play' ? t : 0, challenge: mode === 'challenge' && challengeId ? { id: challengeId, hints, shown } : null },
+    )
+  }, [lesson, sig, state, mode, t, challengeId, hints, shown])
+
+  // Restaurar, una vez, después de montar (el servidor no conoce localStorage: así no hay
+  // diferencias de hidratación).
+  useEffect(() => {
+    const saved = store.get().sessions[lesson.id]
+    if (saved && saved.sig === sig) {
+      const c = saved.challenge && lesson.challenges.find((x) => x.id === saved.challenge!.id)
+      if (saved.mode === 'play') {
+        const v = Math.min(saved.t, tl.total)
+        tRef.current = v
+        setT(v)
+        setMode('play')
+        setState(stateAt(lesson, tl, v).state)
+      } else if (saved.mode === 'challenge' && c) {
+        setMode('challenge')
+        setChallengeId(c.id)
+        setHints(Math.min(saved.challenge!.hints, c.hints.length))
+        setShownState(saved.challenge!.shown)
+        setState(restoreState(lesson.initial, saved.state))
+      } else {
+        setState(restoreState(lesson.initial, saved.state))
+      }
+    }
+    ready.current = true
+    // solo al montar
+  }, [])
+
+  return {
+    state, set, mode, step, t, tl, playing, play, pause, seek, goStep, exitPlay, animateTo,
+    challenge, startChallenge, endChallenge, hints, revealHint, shown, setShown, reset,
+  }
 }
 export type Engine = ReturnType<typeof useLessonEngine>

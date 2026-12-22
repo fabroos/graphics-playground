@@ -1,8 +1,9 @@
 'use client'
 import Link from 'next/link'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { findLesson, neighbors } from '@/lessons/registry'
-import { progress, useProgress, confirmedCount } from '@/lib/progress'
+import { progress, useProgress, confirmedCount, useStorageStatus } from '@/lib/progress'
+import { ConfirmDialog, StorageNotice } from '@/components/shell/ConfirmDialog'
 import { useLessonEngine } from './useLessonEngine'
 import { PlayBar } from './PlayBar'
 import { ChallengeHud } from './ChallengeHud'
@@ -11,11 +12,13 @@ import { IconArrowLeft, IconArrowRight } from './icons'
 
 export function LessonView({ lessonId }: { lessonId: string }) {
   const found = findLesson(lessonId)
+  // `nonce` vuelve a montar la lección de cero después de "Reiniciar lección"
+  const [nonce, setNonce] = useState(0)
   if (!found) return null
-  return <LessonInner key={lessonId} lessonId={lessonId} />
+  return <LessonInner key={`${lessonId}:${nonce}`} lessonId={lessonId} onReset={() => setNonce((n) => n + 1)} />
 }
 
-function LessonInner({ lessonId }: { lessonId: string }) {
+function LessonInner({ lessonId, onReset }: { lessonId: string; onReset: () => void }) {
   const { lesson, module } = findLesson(lessonId)!
   const engine = useLessonEngine(lesson)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -24,6 +27,8 @@ function LessonInner({ lessonId }: { lessonId: string }) {
   const total = lesson.questions.length + lesson.challenges.length
   const done = confirmedCount(p)
   const { Demo, Panel } = lesson
+  const [confirming, setConfirming] = useState(false)
+  const storageStatus = useStorageStatus()
 
   useEffect(() => progress.visit(lesson.id), [lesson.id])
 
@@ -45,8 +50,8 @@ function LessonInner({ lessonId }: { lessonId: string }) {
           <h1 className="mt-2 text-[34px] font-semibold leading-[1.05] tracking-tight text-zinc-950 sm:text-[42px]">{lesson.title}</h1>
           <p className="mt-3 max-w-[62ch] text-[16.5px] leading-relaxed text-zinc-600 [&_b]:font-semibold [&_b]:text-zinc-900">{lesson.intro}</p>
         </div>
-        <div className="flex items-center gap-3 lg:justify-end">
-          <div className="text-right">
+        <div className="flex flex-col items-start gap-2 lg:items-end">
+          <div className="lg:text-right">
             <div className="font-mono text-[12px] tabular-nums text-zinc-500">
               {done}/{total} conceptos confirmados
             </div>
@@ -54,8 +59,29 @@ function LessonInner({ lessonId }: { lessonId: string }) {
               <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-500" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
             </div>
           </div>
+          <button type="button" onClick={() => setConfirming(true)} className="text-[12px] font-medium text-zinc-400 underline-offset-2 hover:text-zinc-700 hover:underline">
+            Reiniciar lección
+          </button>
         </div>
       </header>
+      {storageStatus !== 'ok' && (
+        <div className="mt-4">
+          <StorageNotice status={storageStatus} />
+        </div>
+      )}
+      <ConfirmDialog
+        open={confirming}
+        title="¿Reiniciar esta lección?"
+        confirmLabel="Reiniciar lección"
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false)
+          progress.reset(lesson.id)
+          onReset()
+        }}
+      >
+        Se borran tus respuestas, los desafíos completados y cómo dejaste la demo en <b className="font-semibold text-zinc-900">{lesson.title}</b>. El resto de las lecciones no cambia.
+      </ConfirmDialog>
 
       <div ref={stageRef} className="mt-8 grid scroll-mt-4 items-start gap-4 lg:grid-cols-[1fr_340px]">
         <div className="overflow-hidden rounded-2xl bg-white shadow-[0_24px_48px_-28px_rgba(24,24,27,0.25)] ring-1 ring-zinc-200/80">

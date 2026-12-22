@@ -13,6 +13,8 @@ pnpm dev            # http://localhost:3000
 pnpm test           # unit (node) + navegador (Chromium headless, WebGL por SwiftShader)
 pnpm typecheck
 pnpm build          # build estático de producción
+pnpm e2e            # después del build: lo guardado sobrevive a recargar (Playwright)
+./scripts/check.sh  # todo lo anterior junto
 ```
 
 Requiere Node 26 (`.nvmrc`) y pnpm 10.
@@ -37,8 +39,21 @@ Cada lección tiene, en este orden:
    te lleva al paso del modo play que lo explica.
 7. **Un video, artículo o recurso interactivo** curado (todos los links están verificados).
 
-El progreso (preguntas acertadas y desafíos completados) se guarda en `localStorage` y aparece
-como "conceptos confirmados" en la barra lateral y en la home.
+Todo se guarda en `localStorage` para seguir exactamente donde quedaste: el progreso
+(preguntas acertadas y desafíos completados, que aparecen como "conceptos confirmados"), la
+última lección abierta (la home ofrece "Continuar donde quedaste") y, por lección, cómo dejaste
+la demo: sliders, puntos arrastrados, toggles y comparaciones, el paso del modo play (en pausa) y
+el desafío en curso con sus pistas reveladas. Cada lección tiene "Reiniciar lección" y la home
+"Borrar progreso", los dos con confirmación.
+
+`src/lib/storage.ts` es la capa: un solo objeto bajo `pg.store` con versión de esquema y
+migraciones (la v1 era `pg.progress.v1`, solo progreso), validación por entrada, escrituras con
+debounce (y al ocultar la página), y sin romper nada si el storage no existe (queda en memoria,
+con aviso) o se llena (primero se descartan las demos guardadas más viejas). Si los datos están
+rotos o son de una versión futura, se respaldan en `pg.store.backup` y se arranca de cero. Los
+hooks leen después de montar (`useSyncExternalStore` con snapshot vacío en el servidor), así
+que no hay diferencias de hidratación. Si el estado inicial de una lección cambia, la demo
+guardada de esa lección se ignora (el progreso queda).
 
 ## Qué hay
 
@@ -106,8 +121,10 @@ apps/playground   Next.js (App Router) + Tailwind
   src/components/ motor de lecciones (play, desafíos, preguntas) y visualizaciones (Plot2D, Scene3D, GLCanvas, LiveShader)
   src/lib/glsl.ts funciones de GLSL en TS para los gemelos de los shaders y el diff de píxeles
   src/lib/spaces.ts, meshes.ts  la cadena de espacios y las mallas del módulo 04
-tests/            datos de lecciones (unit) y smoke test de cada lección en Chromium
-scripts/          register-lessons.py (regenera registry.ts y routes.ts), shot.mjs (screenshots)
+  src/lib/storage.ts, progress.ts  persistencia versionada en localStorage y sus hooks
+tests/            datos de lecciones y storage (unit) y smoke test de cada lección en Chromium
+scripts/          register-lessons.py (regenera registry.ts y routes.ts), shot.mjs (screenshots),
+                  e2e.mjs (persistencia contra el build de producción), check.sh
 ```
 
 ### Agregar una lección
@@ -126,6 +143,10 @@ scripts/          register-lessons.py (regenera registry.ts y routes.ts), shot.m
   de shader.
 - **Lecciones**: datos (preguntas, desafíos, rutas) y un smoke test de render por paso y por
   desafío.
+- **Persistencia**: `storage.ts` en unit (migración, versión futura, JSON roto, entradas
+  inválidas, debounce, cupo lleno, storage bloqueado) y `scripts/e2e.mjs` contra el build: demo,
+  desafío con pistas y paso del play sobreviven a recargar; "Continuar", "Reiniciar lección" y
+  "Borrar progreso" funcionan; datos rotos o sin storage no rompen la página.
 - **Espacios y mallas (M04)**: la cadena de espacios contra three (oráculo) y las normales y
   tangentes de `lib/meshes`.
 - **Shaders y mallas (M02–M04)**: en Chromium, la salida de la GPU coincide con el gemelo en

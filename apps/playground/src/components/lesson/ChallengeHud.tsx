@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { Lesson } from '@/lessons/types'
 import type { Plain } from '@/lib/tween'
 import { progress, useProgress } from '@/lib/progress'
@@ -10,13 +10,10 @@ import { IconBulb, IconCheck, IconTarget, IconWand, IconX } from './icons'
 /** Panel del desafío activo: meta, medidor "qué tan cerca", pistas y "mostrame". */
 export function ChallengeHud({ lesson, engine }: { lesson: Lesson<Plain>; engine: Engine }) {
   const c = engine.challenge
-  const [hints, setHints] = useState(0)
-  const [shown, setShown] = useState(false)
+  const { hints, shown, setShown } = engine
   const all = useProgress()
   const solvedRef = useRef(false)
   useEffect(() => {
-    setHints(0)
-    setShown(false)
     solvedRef.current = false
   }, [c?.id])
   if (!c) return null
@@ -90,7 +87,7 @@ export function ChallengeHud({ lesson, engine }: { lesson: Lesson<Plain>; engine
       {!solved && (
         <div className="mt-3 flex flex-wrap gap-2">
           {hints < c.hints.length && (
-            <button type="button" onClick={() => setHints((h) => h + 1)} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[12.5px] font-medium text-zinc-800 ring-1 ring-zinc-200 hover:ring-zinc-300 active:scale-[0.97]">
+            <button type="button" onClick={engine.revealHint} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[12.5px] font-medium text-zinc-800 ring-1 ring-zinc-200 hover:ring-zinc-300 active:scale-[0.97]">
               <IconBulb width={13} height={13} />
               {hints === 0 ? 'Pista' : 'Otra pista'}
             </button>

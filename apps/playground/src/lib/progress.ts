@@ -1,93 +1,92 @@
 'use client'
 /**
- * Progreso por lección en localStorage.
- * Por cada lección guardamos qué preguntas respondiste bien y qué desafíos completaste.
+ * Progreso y sesiones del usuario, sobre la capa de persistencia de `storage.ts`.
+ *
+ * Todo se lee después de montar: en el servidor (y en la hidratación) los hooks devuelven el
+ * estado vacío, y React vuelve a leer del store en cuanto el componente está en el cliente. Así
+ * el HTML del servidor y el primer render del cliente coinciden siempre.
  */
 import { useSyncExternalStore } from 'react'
+import { createStore, emptyData, STORAGE_KEY, type LessonProgress, type Progress, type StoreData, type StorageStatus } from './storage'
 
-export interface LessonProgress {
-  /** id de pregunta → id de la opción elegida y si fue correcta */
-  q: Record<string, { pick: string; ok: boolean }>
-  /** id de desafío → completado */
-  c: Record<string, true>
-  /** vio el modo play completo */
-  played?: true
-  visited?: true
-}
-export type Progress = Record<string, LessonProgress>
+export type { LessonProgress, Progress, LessonSession } from './storage'
 
-const KEY = 'pg.progress.v1'
-const listeners = new Set<() => void>()
-let cache: Progress | null = null
-const EMPTY: Progress = {}
+/** El store de la app. En el servidor no hay backend: todo queda en memoria (y no se usa). */
+export const store = createStore({
+  storage: () => (typeof window === 'undefined' ? null : window.localStorage),
+})
 
-function read(): Progress {
-  if (typeof window === 'undefined') return EMPTY
-  if (cache) return cache
-  try {
-    cache = JSON.parse(window.localStorage.getItem(KEY) ?? '{}') as Progress
-  } catch {
-    cache = {}
-  }
-  return cache
-}
-
-function write(next: Progress) {
-  cache = next
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(next))
-  } catch {
-    /* modo privado: queda en memoria */
-  }
-  listeners.forEach((l) => l())
-}
+const EMPTY: StoreData = emptyData()
+let hooked = false
 
 function subscribe(listener: () => void) {
-  listeners.add(listener)
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) {
-      cache = null
-      listener()
-    }
+  if (!hooked && typeof window !== 'undefined') {
+    hooked = true
+    // otra pestaña escribió: releer
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY || e.key === null) store.reload()
+    })
+    // escribir lo pendiente antes de irse
+    window.addEventListener('pagehide', () => store.flush())
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') store.flush()
+    })
   }
-  window.addEventListener('storage', onStorage)
-  return () => {
-    listeners.delete(listener)
-    window.removeEventListener('storage', onStorage)
-  }
+  return store.subscribe(listener)
 }
+
+const serverStatus = (): StorageStatus => 'ok'
+
+// Cada hook lee solo su parte: las sesiones de demo cambian muy seguido y no deben re-renderizar
+// a quien muestra el progreso.
+const getProgress = () => store.get().progress
+const getLast = () => store.get().last
+const serverProgress = () => EMPTY.progress
+const serverLast = () => null
 
 export function useProgress(): Progress {
-  return useSyncExternalStore(subscribe, read, () => EMPTY)
+  return useSyncExternalStore(subscribe, getProgress, serverProgress)
 }
 
-function update(lessonId: string, fn: (p: LessonProgress) => LessonProgress) {
-  const all = read()
-  const current = all[lessonId] ?? { q: {}, c: {} }
-  write({ ...all, [lessonId]: fn(current) })
+/** Última lección visitada (null antes de montar o si no hay). */
+export function useLast(): StoreData['last'] {
+  return useSyncExternalStore(subscribe, getLast, serverLast)
+}
+
+/** La sesión guardada de una lección (para mostrar "dónde quedaste"). */
+export function useSessions(): StoreData['sessions'] {
+  return useSyncExternalStore(subscribe, getSessions, serverSessions)
+}
+const getSessions = () => store.get().sessions
+const serverSessions = () => EMPTY.sessions
+
+/** 'ok' | 'unavailable' (no hay localStorage) | 'full' (no entra: queda en memoria). */
+export function useStorageStatus(): StorageStatus {
+  return useSyncExternalStore(subscribe, store.status, serverStatus)
 }
 
 export const progress = {
   answer(lessonId: string, questionId: string, pick: string, ok: boolean) {
-    update(lessonId, (p) => {
+    store.updateProgress(lessonId, (p) => {
       // una vez bien respondida, queda confirmada
       if (p.q[questionId]?.ok) return p
       return { ...p, q: { ...p.q, [questionId]: { pick, ok } } }
     })
   },
   completeChallenge(lessonId: string, challengeId: string) {
-    update(lessonId, (p) => ({ ...p, c: { ...p.c, [challengeId]: true } }))
+    store.updateProgress(lessonId, (p) => (p.c[challengeId] ? p : { ...p, c: { ...p.c, [challengeId]: true } }))
   },
   markPlayed(lessonId: string) {
-    update(lessonId, (p) => (p.played ? p : { ...p, played: true }))
+    store.updateProgress(lessonId, (p) => (p.played ? p : { ...p, played: true }))
   },
+  /** Marca la lección como visitada y como la última abierta. */
   visit(lessonId: string) {
-    update(lessonId, (p) => (p.visited ? p : { ...p, visited: true }))
+    store.visit(lessonId)
   },
+  /** Borra progreso y estado guardado de una lección, o de todo. */
   reset(lessonId?: string) {
-    if (!lessonId) return write({})
-    const { [lessonId]: _, ...rest } = read()
-    write(rest)
+    if (lessonId) store.resetLesson(lessonId)
+    else store.resetAll()
   },
 }
 
