@@ -46,11 +46,20 @@
 .pg-blink {
   animation: pg-blink 900ms ease-in-out infinite;
 }
+@keyframes pg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.pg-spin {
+  animation: pg-spin 6s linear infinite;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .pg-star,
   .pg-shake,
-  .pg-blink {
+  .pg-blink,
+  .pg-spin {
     animation: none;
   }
 }
