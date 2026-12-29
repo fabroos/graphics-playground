@@ -31,7 +31,13 @@ export interface LessonProgress {
   /** vio el modo play completo */
   played?: true
   visited?: true
+  /**
+   * Juego de la lección: id de nivel → mejores estrellas (1 a 3). Campo opcional agregado sin
+   * cambiar `SCHEMA_VERSION`: lo viejo no lo tiene y sigue siendo válido.
+   */
+  g?: Record<string, GameStars>
 }
+export type GameStars = 1 | 2 | 3
 export type Progress = Record<string, LessonProgress>
 
 export type SessionMode = 'free' | 'play' | 'challenge'
@@ -81,7 +87,9 @@ function cleanProgress(x: unknown): Progress {
       for (const [qid, a] of Object.entries(p.q)) if (isObj(a) && typeof a.pick === 'string' && typeof a.ok === 'boolean') q[qid] = { pick: a.pick, ok: a.ok }
     const c: LessonProgress['c'] = {}
     if (isObj(p.c)) for (const [cid, v] of Object.entries(p.c)) if (v === true) c[cid] = true
-    out[id] = { q, c, ...(p.played === true ? { played: true } : {}), ...(p.visited === true ? { visited: true } : {}) }
+    const g: Record<string, GameStars> = {}
+    if (isObj(p.g)) for (const [lid, v] of Object.entries(p.g)) if (v === 1 || v === 2 || v === 3) g[lid] = v
+    out[id] = { q, c, ...(p.played === true ? { played: true } : {}), ...(p.visited === true ? { visited: true } : {}), ...(Object.keys(g).length ? { g } : {}) }
   }
   return out
 }

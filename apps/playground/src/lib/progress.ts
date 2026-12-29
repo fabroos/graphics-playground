@@ -7,9 +7,9 @@
  * el HTML del servidor y el primer render del cliente coinciden siempre.
  */
 import { useSyncExternalStore } from 'react'
-import { createStore, emptyData, STORAGE_KEY, type LessonProgress, type Progress, type StoreData, type StorageStatus } from './storage'
+import { createStore, emptyData, STORAGE_KEY, type GameStars, type LessonProgress, type Progress, type StoreData, type StorageStatus } from './storage'
 
-export type { LessonProgress, Progress, LessonSession } from './storage'
+export type { GameStars, LessonProgress, Progress, LessonSession } from './storage'
 
 /** El store de la app. En el servidor no hay backend: todo queda en memoria (y no se usa). */
 export const store = createStore({
@@ -76,6 +76,10 @@ export const progress = {
   completeChallenge(lessonId: string, challengeId: string) {
     store.updateProgress(lessonId, (p) => (p.c[challengeId] ? p : { ...p, c: { ...p.c, [challengeId]: true } }))
   },
+  /** Estrellas de un nivel del juego: se guarda la mejor marca. */
+  saveStars(lessonId: string, levelId: string, stars: GameStars) {
+    store.updateProgress(lessonId, (p) => ((p.g?.[levelId] ?? 0) >= stars ? p : { ...p, g: { ...p.g, [levelId]: stars } }))
+  },
   markPlayed(lessonId: string) {
     store.updateProgress(lessonId, (p) => (p.played ? p : { ...p, played: true }))
   },
@@ -95,3 +99,13 @@ export function confirmedCount(p: LessonProgress | undefined) {
   if (!p) return 0
   return Object.values(p.q).filter((a) => a.ok).length + Object.keys(p.c).length
 }
+
+/** Preferencias de interfaz (por ejemplo, el sonido de los juegos). */
+const getPrefs = () => store.get().prefs
+const serverPrefs = () => EMPTY.prefs
+export function usePrefs(): StoreData['prefs'] {
+  return useSyncExternalStore(subscribe, getPrefs, serverPrefs)
+}
+
+/** Estrellas sumadas del juego de una lección (0 si no jugó). */
+export const gameStars = (p: LessonProgress | undefined) => Object.values(p?.g ?? {}).reduce<number>((n, s) => n + s, 0)
