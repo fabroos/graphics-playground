@@ -37,5 +37,9 @@ describe('Vitrales · N3 fuegos artificiales', () => {
     expect(sparkFlicker({ mode: 'additive', depthWrite: false })).toBeLessThan(0.005)
     expect(sparkOff({ mode: 'additive', depthWrite: false })).toBeLessThan(0.005)
   })
+  it('sin blend y con depthMask no titila (gana la de adelante) pero no se parece a la foto', () => {
+    expect(sparkFlicker({ mode: 'replace', depthWrite: true })).toBeLessThan(0.005)
+    expect(sparkOff({ mode: 'replace', depthWrite: true })).toBeGreaterThan(0.03)
+  })
   it('el juego tiene 3 niveles con su trampa', () => expect(META.levels.map((l) => l.traps.length)).toEqual([2, 2, 3]))
 })
