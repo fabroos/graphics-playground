@@ -128,7 +128,7 @@ export function CardSlots({ cards, value, onChange, slotLabel, locked, flash, on
       aria-pressed={picked === c.id}
       aria-label={`${c.name ?? (typeof c.label === 'string' ? c.label : c.id)}${where === 'hand' ? ', en la mano' : `, casillero ${where + 1}`}`}
       className={cn(
-        'rounded-lg px-3 py-2 font-mono text-[13.5px] font-semibold shadow-[0_1px_0_rgba(0,0,0,0.06)] ring-1 transition-[transform,box-shadow] duration-150 active:scale-[0.97]',
+        'whitespace-nowrap rounded-lg px-3 py-2 font-mono text-[13.5px] font-semibold shadow-[0_1px_0_rgba(0,0,0,0.06)] ring-1 transition-[transform,box-shadow] duration-150 active:scale-[0.97]',
         picked === c.id ? '-translate-y-1 shadow-[0_6px_14px_-6px_rgba(0,0,0,0.35)] ring-2 ring-amber-400' : 'ring-zinc-300',
         locked ? 'cursor-default' : 'cursor-grab',
       )}

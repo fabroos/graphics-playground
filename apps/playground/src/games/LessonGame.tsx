@@ -13,6 +13,7 @@ import { SoundProvider } from './kit/sound'
 const loading = () => <div className="grid min-h-[320px] place-items-center text-[13px] text-zinc-400">Cargando el juego…</div>
 
 const COMPONENTS: Record<string, ComponentType<GameProps>> = {
+  'm01.11': dynamic(() => import('./m01-11-la-grua/Game'), { ssr: false, loading }),
   'm02.07': dynamic(() => import('./m02-07-vitrales/Game'), { ssr: false, loading }),
   'm03.08': dynamic(() => import('./m03-08-tres-tuberias/Game'), { ssr: false, loading }),
   'm04.02': dynamic(() => import('./m04-02-la-w-decide/Game'), { ssr: false, loading }),
