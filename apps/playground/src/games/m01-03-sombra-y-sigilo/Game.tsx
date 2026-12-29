@@ -529,6 +529,8 @@ function Sigilo({ api }: { api: GameApi }) {
               </text>
             </g>
           )}
+          {/* la mesa del guardia: sólida, se la rodea */}
+          <circle cx={tx(GUARD[0])} cy={ty(GUARD[1])} r={BODY * K3} fill="#3a2f27" stroke="#78614f" strokeWidth={2} />
           {/* el guardia y su mirada f */}
           <line x1={tx(0)} y1={ty(0)} x2={tx(f[0])} y2={ty(f[1])} stroke="#60a5fa" strokeWidth={4} strokeLinecap="round" />
           <text x={tx(f[0] * 1.2)} y={ty(f[1] * 1.2) + 5} textAnchor="middle" fontSize={15} fontWeight={700} fill="#93c5fd" fontFamily="ui-monospace, monospace">
