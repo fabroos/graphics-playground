@@ -7,6 +7,9 @@
  * renderizan a HTML en node). "Usado" = enunciado, opciones y "por qué" de las preguntas, meta y
  * pistas de los desafíos, y captions.
  *
+ * Las explicaciones narradas (`lessons/mXX/*.walkthrough.ts`) siguen la misma regla: la narración de
+ * cada paso es "usada", igual que un caption.
+ *
  * Dos detectores:
  * 1. Tokens de código (camelCase, `nombre(`, `gl_x`, siglas): automáticos, con una lista corta de
  *    excepciones justificadas.
@@ -20,6 +23,7 @@ import { describe, expect, it } from 'vitest'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { LESSONS } from '@/lessons/registry'
+import { WALKTHROUGHS } from '@/lessons/walkthroughs'
 import { buildTimeline, stateAt } from '@/components/lesson/useLessonEngine'
 import type { Lesson } from '@/lessons/types'
 import type { Plain } from '@/lib/tween'
@@ -55,6 +59,7 @@ function usages(l: Lesson<Plain>): Array<[string, string]> {
   }
   for (const c of l.challenges) out.push([`desafío ${c.id}`, [text(c.goal), ...c.hints.map(text)].join('\n')])
   l.steps.forEach((s, i) => out.push([`paso ${i + 1}`, text(s.caption)]))
+  WALKTHROUGHS[l.id]?.steps.forEach((s, i) => out.push([`narración ${i + 1}`, s.say]))
   return out
 }
 
@@ -198,7 +203,11 @@ describe('términos presentados antes de usarse', () => {
       }
     }
   }
-  it('cada término de preguntas, desafíos y captions ya se enseñó o se explica en el lugar', () => {
+  it('la narración de las explicaciones entra en el chequeo', () => {
+    expect(LESSONS.filter((l) => WALKTHROUGHS[l.id]).length).toBeGreaterThan(0)
+    expect(usages(LESSONS.find((l) => WALKTHROUGHS[l.id])!).some(([where]) => where.startsWith('narración'))).toBe(true)
+  })
+  it('cada término de preguntas, desafíos, captions y narraciones ya se enseñó o se explica en el lugar', () => {
     expect(problems).toEqual([])
   })
 })

@@ -1,6 +1,7 @@
 'use client'
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from 'react'
 import { C } from './colors'
+import { useGuide } from './guide-context'
 
 export type P2 = readonly [number, number] | number[]
 
@@ -107,7 +108,10 @@ export function Plot2D({ view, width = 640, height = 480, grid = 1, axes = true,
         )}
         {tickLabels}
       </g>
-      <Ctx.Provider value={ctx}>{children}</Ctx.Provider>
+      <Ctx.Provider value={ctx}>
+        {children}
+        <GuideSpots2D />
+      </Ctx.Provider>
     </svg>
   )
 }
@@ -288,6 +292,37 @@ export function TargetRing({ at, r = 0.25, color = C.d }: { at: P2; r?: number; 
     <g pointerEvents="none">
       <circle cx={sx(at[0])} cy={sy(at[1])} r={r * k} fill={color} opacity={0.12} />
       <circle cx={sx(at[0])} cy={sy(at[1])} r={r * k} fill="none" stroke={color} strokeWidth={1.5} strokeDasharray="4 4" className="pg-spin" style={{ transformOrigin: `${sx(at[0])}px ${sy(at[1])}px` }} />
+    </g>
+  )
+}
+
+/** Los puntos que marca la explicación narrada (anillos que laten, encima de todo). */
+function GuideSpots2D() {
+  const { spots, reduced } = useGuide()
+  const { sx, sy } = usePlot()
+  if (!spots.length) return null
+  return (
+    <g pointerEvents="none" data-guide-spots="">
+      {spots
+        .filter((s) => s.at.length === 2)
+        .map((s, i) => (
+          <GuideRing key={i} x={sx(s.at[0])} y={sy(s.at[1])} label={s.label} reduced={reduced} />
+        ))}
+    </g>
+  )
+}
+
+/** Un anillo resaltado en coordenadas de pantalla del SVG (lo usan Plot2D y Scene3D). */
+export function GuideRing({ x, y, label, reduced }: { x: number; y: number; label?: string; reduced: boolean }) {
+  return (
+    <g transform={`translate(${px(x)} ${px(y)})`}>
+      <circle r={17} fill="none" stroke={C.d} strokeWidth={3} opacity={0.95} />
+      {!reduced && <circle r={17} fill="none" stroke={C.d} strokeWidth={2} className="pg-guide-pulse" />}
+      {label && (
+        <text x={24} y={-16} fontSize={13} fontWeight={650} fill={C.d} stroke="white" strokeWidth={4} paintOrder="stroke" className="font-mono">
+          {label}
+        </text>
+      )}
     </g>
   )
 }

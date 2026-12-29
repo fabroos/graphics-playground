@@ -30,6 +30,8 @@ export interface LessonProgress {
   c: Record<string, true>
   /** vio el modo play completo */
   played?: true
+  /** escuchó la explicación narrada hasta el final */
+  watched?: true
   visited?: true
 }
 export type Progress = Record<string, LessonProgress>
@@ -50,7 +52,7 @@ export interface LessonSession {
   at: number
 }
 
-/** Preferencias de interfaz (por ahora ninguna; el lugar queda reservado y validado). */
+/** Preferencias de interfaz (por ejemplo, velocidad y silencio de la explicación narrada). */
 export type Prefs = Record<string, string | number | boolean>
 
 export interface StoreData {
@@ -81,7 +83,7 @@ function cleanProgress(x: unknown): Progress {
       for (const [qid, a] of Object.entries(p.q)) if (isObj(a) && typeof a.pick === 'string' && typeof a.ok === 'boolean') q[qid] = { pick: a.pick, ok: a.ok }
     const c: LessonProgress['c'] = {}
     if (isObj(p.c)) for (const [cid, v] of Object.entries(p.c)) if (v === true) c[cid] = true
-    out[id] = { q, c, ...(p.played === true ? { played: true } : {}), ...(p.visited === true ? { visited: true } : {}) }
+    out[id] = { q, c, ...(p.played === true ? { played: true } : {}), ...(p.watched === true ? { watched: true } : {}), ...(p.visited === true ? { visited: true } : {}) }
   }
   return out
 }

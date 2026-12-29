@@ -1,10 +1,15 @@
 'use client'
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { findLesson, neighbors } from '@/lessons/registry'
 import { progress, useProgress, confirmedCount, useStorageStatus } from '@/lib/progress'
 import { ConfirmDialog, StorageNotice } from '@/components/shell/ConfirmDialog'
 import { useLessonEngine } from './useLessonEngine'
+import { useWalkthrough } from './useWalkthrough'
+import { Walkthrough } from './Walkthrough'
+import { WALKTHROUGHS } from '@/lessons/walkthroughs'
+import { GuideContext } from '@/components/viz/guide-context'
+import { cn } from '@/lib/cn'
 import { PlayBar } from './PlayBar'
 import { ChallengeHud } from './ChallengeHud'
 import { ChallengeList, Comparisons, Quiz, UsesBlock, VideoBlock } from './Sections'
@@ -21,6 +26,9 @@ export function LessonView({ lessonId }: { lessonId: string }) {
 function LessonInner({ lessonId, onReset }: { lessonId: string; onReset: () => void }) {
   const { lesson, module } = findLesson(lessonId)!
   const engine = useLessonEngine(lesson)
+  const guide = useWalkthrough(lesson, WALKTHROUGHS[lesson.id] ?? null, engine)
+  const guideCtx = useMemo(() => ({ ...guide.highlight, reduced: guide.reduced }), [guide.highlight, guide.reduced])
+  const guideRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const p = useProgress()[lesson.id]
   const { prev, next } = neighbors(lesson.id)
@@ -83,8 +91,21 @@ function LessonInner({ lessonId, onReset }: { lessonId: string; onReset: () => v
         Se borran tus respuestas, los desafíos completados y cómo dejaste la demo en <b className="font-semibold text-zinc-900">{lesson.title}</b>. El resto de las lecciones no cambia.
       </ConfirmDialog>
 
-      <div ref={stageRef} className="mt-8 grid scroll-mt-4 items-start gap-4 lg:grid-cols-[1fr_340px]">
-        <div className="overflow-hidden rounded-2xl bg-white shadow-[0_24px_48px_-28px_rgba(24,24,27,0.25)] ring-1 ring-zinc-200/80">
+      {/* la explicación y la demo van juntas: el reproductor queda pegado arriba solo mientras se ve la demo */}
+      <div ref={guideRef} className={cn('scroll-mt-2', guide.available && 'mt-7')}>
+      {guide.available && (
+        <div className={cn(guide.active && 'sticky top-2 z-30')}>
+          <Walkthrough
+            player={guide}
+            watched={!!p?.watched}
+            onStart={() => guideRef.current?.scrollIntoView({ behavior: guide.reduced ? 'auto' : 'smooth', block: 'start' })}
+          />
+        </div>
+      )}
+
+      <GuideContext.Provider value={guideCtx}>
+      <div ref={stageRef} className={cn('grid scroll-mt-4 items-start gap-4 lg:grid-cols-[1fr_340px]', !guide.available ? 'mt-8' : guide.active ? 'mt-3' : 'mt-6')}>
+        <div className={cn('overflow-hidden rounded-2xl bg-white shadow-[0_24px_48px_-28px_rgba(24,24,27,0.25)] ring-1 ring-zinc-200/80 transition-shadow duration-300', guide.highlight.focus.includes('demo') && 'ring-2 ring-[#d9822b]/80')}>
           <div data-demo={lesson.id} className="relative">
             <Demo {...demoProps} />
           </div>
@@ -92,7 +113,7 @@ function LessonInner({ lessonId, onReset }: { lessonId: string; onReset: () => v
         </div>
         <aside className="space-y-4">
           <ChallengeHud lesson={lesson} engine={engine} />
-          <div className="space-y-4 rounded-2xl bg-white p-4 ring-1 ring-zinc-200/70 sm:p-5">
+          <div className={cn('space-y-4 rounded-2xl bg-white p-4 ring-1 ring-zinc-200/70 transition-shadow duration-300 sm:p-5', guide.highlight.focus.includes('panel') && 'ring-2 ring-[#d9822b]/80')}>
             {Panel && <Panel {...demoProps} />}
             {lesson.comparisons?.length ? (
               <div className="border-t border-zinc-100 pt-4">
@@ -104,6 +125,8 @@ function LessonInner({ lessonId, onReset }: { lessonId: string; onReset: () => v
             </button>
           </div>
         </aside>
+      </div>
+      </GuideContext.Provider>
       </div>
 
       <div className="mt-16 space-y-16">

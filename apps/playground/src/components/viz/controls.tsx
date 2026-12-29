@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { fmt } from './colors'
+import { useGuideFocus } from './guide-context'
 
 export function Slider({ label, value, min, max, step = 0.01, onChange, format = (v) => fmt(v, 2), color, hint }: { label: ReactNode; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; format?: (v: number) => ReactNode; color?: string; hint?: ReactNode }) {
   const pct = ((value - min) / (max - min)) * 100
@@ -83,8 +84,14 @@ export function Big({ children, c }: { children: ReactNode; c?: string }) {
   )
 }
 export function PanelSection({ title, children }: { title?: ReactNode; children: ReactNode }) {
+  // la explicación narrada resalta una sección por su título
+  const focused = useGuideFocus(title)
   return (
-    <section className="space-y-2.5 border-t border-zinc-100 pt-4 first:border-t-0 first:pt-0">
+    <section
+      data-section={typeof title === 'string' ? title : undefined}
+      data-guide-focus={focused ? '' : undefined}
+      className={cn('space-y-2.5 border-t border-zinc-100 pt-4 transition-[box-shadow,background-color] duration-300 first:border-t-0 first:pt-0', focused && 'pg-guide-focus')}
+    >
       {title && <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400">{title}</h4>}
       {children}
     </section>

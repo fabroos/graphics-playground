@@ -15,6 +15,7 @@ pnpm typecheck
 pnpm build          # build estático de producción
 pnpm e2e            # después del build: lo guardado sobrevive a recargar (Playwright)
 ./scripts/check.sh  # todo lo anterior junto
+pnpm gen:voice      # genera la voz de las explicaciones narradas (necesita una clave, ver abajo)
 ```
 
 Requiere Node 26 (`.nvmrc`) y pnpm 10.
@@ -23,6 +24,9 @@ Requiere Node 26 (`.nvmrc`) y pnpm 10.
 
 Cada lección tiene, en este orden:
 
+0. **▶ Explicación** (por ahora en el módulo 01): una explicación narrada de 30 a 90 segundos que
+   maneja la demo de verdad (no es un video), con subtítulos sincronizados a la voz. Ver
+   [Explicaciones narradas](#explicaciones-narradas).
 1. **Una o dos oraciones** que dicen de qué se trata.
 2. **La demo**: se arrastra, tiene sliders y toggles, y al lado está la matemática o el
    código con los valores en vivo.
@@ -58,6 +62,45 @@ rotos o son de una versión futura, se respaldan en `pg.store.backup` y se arran
 hooks leen después de montar (`useSyncExternalStore` con snapshot vacío en el servidor), así
 que no hay diferencias de hidratación. Si el estado inicial de una lección cambia, la demo
 guardada de esa lección se ignora (el progreso queda).
+
+## Explicaciones narradas
+
+Arriba de la demo, **▶ Explicación** reproduce un guion paso a paso: la voz explica y, en el
+momento en que dice cada palabra clave, la demo reacciona (anima valores, mueve vectores, marca un
+punto con un anillo o resalta una sección del panel). Controles: play/pausa, paso anterior y
+siguiente, repetir, velocidad 1× / 1,25× / 1,5× y silencio (quedan los subtítulos). Con el foco en
+el reproductor: espacio o K, ← →, M y Esc. Respeta `prefers-reduced-motion` (sin transiciones ni
+anillos animados). Si tocás la demo, la explicación se pausa; al terminar, la demo queda como la
+dejó y la lección se marca como vista (`watched` en el progreso de `localStorage`).
+
+- **Guiones**: uno por lección, junto a ella: `src/lessons/m01/NN-slug.walkthrough.ts`. Cada paso
+  tiene la narración (`say`, texto plano en español) y acciones: `set` (animar parte del estado),
+  `spot` (un punto: coordenadas, una clave del estado o una función) y `focus` (`'demo'`,
+  `'panel'` o el título de una sección del panel). Cada acción arranca en `at`: un segundo, o una
+  palabra de la narración (arranca cuando la voz la dice). El formato, la validación y la
+  matemática del reproductor están en `src/lib/walkthrough.ts`; el registro, en
+  `src/lessons/walkthroughs.ts`.
+- **Voz**: se genera al construir, nunca en el navegador. `pnpm gen:voice` lee los guiones, llama a
+  un TTS y escribe un MP3 por paso en `public/voice/<lección>/` más los tiempos de cada palabra en
+  `src/voice/manifest.json` (los dos se commitean: el sitio estático no necesita ninguna clave).
+  Cada audio se identifica por un hash de texto + voz, así que solo se regenera lo que cambió.
+  Proveedores: **ElevenLabs** (preferido; `eleven_multilingual_v2`, con tiempos exactos por
+  palabra) u **OpenAI** (`gpt-4o-mini-tts`, tiempos estimados). Se usa la clave que haya:
+
+  ```bash
+  export ELEVENLABS_API_KEY=...   # o OPENAI_API_KEY=... (también sirve un .env en la raíz, ignorado por git)
+  pnpm gen:voice --estimate       # caracteres y costo estimado, sin llamar a nada
+  pnpm gen:voice                  # genera M01 (lo aprobado); --only m01.03 para una lección, --force para rehacer
+  pnpm gen:voice --voices         # voces en español de ElevenLabs, para elegir ELEVENLABS_VOICE_ID
+  ```
+
+  Sin audio generado (o si un paso cambió y todavía no se regeneró), el reproductor usa la voz en
+  español del navegador (Web Speech), y si no hay ninguna, solo subtítulos.
+- **Tests**: el guion se valida contra el estado y el panel de su lección, dura entre 30 y 90 s, sus
+  puntos existen, y la narración pasa por el test de términos (ningún término sin presentar). El
+  manifest tiene que estar al día con la narración (si cambia un texto, `pnpm gen:voice`). El
+  reproductor se prueba en Chromium (pasos, teclado, velocidad, silencio, pausa al tocar la demo,
+  "vista" al terminar) y el generador con un `fetch` de mentira.
 
 ## Qué hay
 

@@ -6,5 +6,5 @@
     "baseUrl": ".",
     "paths": { "@/*": ["apps/playground/src/*"] }
   },
-  "include": ["packages/*/src", "packages/*/test", "tests", "vitest.config.ts"]
+  "include": ["packages/*/src", "packages/*/test", "tests", "scripts/*.ts", "vitest.config.ts"]
 }

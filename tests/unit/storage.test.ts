@@ -58,6 +58,14 @@ describe('parseData: versiones y datos rotos', () => {
     expect(r.data).toEqual(d)
   })
 
+  it('guarda "vio la explicación narrada" y las preferencias del reproductor (y descarta valores raros)', () => {
+    const d = { ...emptyData(), progress: { a: { q: {}, c: {}, watched: true as const } }, prefs: { 'guide.rate': 1.25, 'guide.muted': true } }
+    expect(parseData(JSON.stringify(d)).data).toEqual(d)
+    const raro = { ...d, progress: { a: { q: {}, c: {}, watched: 'sí' } }, prefs: { 'guide.rate': { x: 1 } } }
+    expect(parseData(JSON.stringify(raro)).data.progress.a).toEqual({ q: {}, c: {} })
+    expect(parseData(JSON.stringify(raro)).data.prefs).toEqual({})
+  })
+
   it('migra el progreso de la versión 1 (clave vieja)', () => {
     const v1 = { 'm01-x': { q: { q1: { pick: 'a', ok: true } }, c: { c1: true }, played: true } }
     const r = parseData(null, JSON.stringify(v1))

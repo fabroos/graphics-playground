@@ -1,7 +1,8 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Plain } from '@/lib/tween'
 
-export type DemoMode = 'free' | 'play' | 'challenge'
+/** 'guide': la explicación narrada maneja la demo. */
+export type DemoMode = 'free' | 'play' | 'challenge' | 'guide'
 
 export interface DemoProps<S extends Plain> {
   state: S
