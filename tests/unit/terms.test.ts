@@ -52,15 +52,16 @@ function teaching(l: Lesson<Plain>): string {
 /** Dónde se usa cada término: [etiqueta, texto]. */
 function usages(l: Lesson<Plain>): Array<[string, string]> {
   const out: Array<[string, string]> = []
+  // el juego de la lección: solo puede usar lo que la lección (o una anterior) ya enseñó
+  const game = gameFor(l.id)
+  if (game) gameText(game).forEach((t, i) => out.push([`juego "${game.title}" #${i}`, t]))
+
   for (const q of l.questions) {
     out.push([`pregunta ${q.id}`, text(q.prompt)])
     for (const o of q.options) out.push([`pregunta ${q.id}/${o.id}`, `${text(o.label)}\n${o.why}`])
   }
   for (const c of l.challenges) out.push([`desafío ${c.id}`, [text(c.goal), ...c.hints.map(text)].join('\n')])
   l.steps.forEach((s, i) => out.push([`paso ${i + 1}`, text(s.caption)]))
-  // el juego de la lección: solo puede usar lo que la lección (o una anterior) ya enseñó
-  const game = gameFor(l.id)
-  if (game) gameText(game).forEach((t, i) => out.push([`juego "${game.title}" #${i}`, t]))
   return out
 }
 

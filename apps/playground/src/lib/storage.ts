@@ -87,9 +87,7 @@ function cleanProgress(x: unknown): Progress {
       for (const [qid, a] of Object.entries(p.q)) if (isObj(a) && typeof a.pick === 'string' && typeof a.ok === 'boolean') q[qid] = { pick: a.pick, ok: a.ok }
     const c: LessonProgress['c'] = {}
     if (isObj(p.c)) for (const [cid, v] of Object.entries(p.c)) if (v === true) c[cid] = true
-    const g: Record<string, GameStars> = {}
-    if (isObj(p.g)) for (const [lid, v] of Object.entries(p.g)) if (v === 1 || v === 2 || v === 3) g[lid] = v
-    out[id] = { q, c, ...(p.played === true ? { played: true } : {}), ...(p.visited === true ? { visited: true } : {}), ...(Object.keys(g).length ? { g } : {}) }
+    out[id] = { q, c, ...(p.played === true ? { played: true } : {}), ...(p.visited === true ? { visited: true } : {}) }
   }
   return out
 }
@@ -111,6 +109,18 @@ function cleanSessions(x: unknown): Record<string, LessonSession> {
   return out
 }
 
+/** Las estrellas de los juegos (`g`): solo valores de 1 a 3; si no queda ninguna, el campo no va. */
+function addStars(out: Progress, x: unknown): Progress {
+  if (!isObj(x)) return out
+  for (const [id, p] of Object.entries(x)) {
+    if (!out[id] || !isObj(p) || !isObj(p.g)) continue
+    const g: Record<string, GameStars> = {}
+    for (const [lid, v] of Object.entries(p.g)) if (v === 1 || v === 2 || v === 3) g[lid] = v
+    if (Object.keys(g).length) out[id].g = g
+  }
+  return out
+}
+
 function cleanPrefs(x: unknown): Prefs {
   const out: Prefs = {}
   if (!isObj(x)) return out
@@ -120,7 +130,7 @@ function cleanPrefs(x: unknown): Prefs {
 
 function cleanData(x: Record<string, unknown>): StoreData {
   const last = isObj(x.last) && typeof x.last.lessonId === 'string' && isNum(x.last.at) ? { lessonId: x.last.lessonId, at: x.last.at } : null
-  return { v: SCHEMA_VERSION, progress: cleanProgress(x.progress), sessions: cleanSessions(x.sessions), last, prefs: cleanPrefs(x.prefs) }
+  return { v: SCHEMA_VERSION, progress: addStars(cleanProgress(x.progress), x.progress), sessions: cleanSessions(x.sessions), last, prefs: cleanPrefs(x.prefs) }
 }
 
 /* ---------------- Migraciones ---------------- */

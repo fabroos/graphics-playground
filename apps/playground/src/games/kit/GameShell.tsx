@@ -12,6 +12,7 @@ import { IconBulb, IconCheck, IconPlay, IconReplay, IconX } from '@/components/l
 import { starsFor, type GameMeta, type Trap } from './types'
 import { useSfx, type Sfx } from './sound'
 import { useReducedMotion } from './motion'
+import './games.css'
 
 export interface GameApi {
   /** Contar un intento (una corrida, un chequeo, un error). */
