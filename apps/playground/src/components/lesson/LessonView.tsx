@@ -14,6 +14,7 @@ import { PlayBar } from './PlayBar'
 import { ChallengeHud } from './ChallengeHud'
 import { ChallengeList, Comparisons, Quiz, UsesBlock, VideoBlock } from './Sections'
 import { IconArrowLeft, IconArrowRight } from './icons'
+import { LessonGame } from '@/games/LessonGame'
 
 export function LessonView({ lessonId }: { lessonId: string }) {
   const found = findLesson(lessonId)
@@ -131,6 +132,7 @@ function LessonInner({ lessonId, onReset }: { lessonId: string; onReset: () => v
 
       <div className="mt-16 space-y-16">
         <UsesBlock lesson={lesson} />
+        <LessonGame lessonId={lesson.id} />
         <ChallengeList lesson={lesson} engine={engine} onStart={toStage} />
         <Quiz lesson={lesson} engine={engine} onJump={toStage} />
         <VideoBlock lesson={lesson} />

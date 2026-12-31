@@ -5,7 +5,8 @@
  * "Enseñado" = aparece en el material de la lección: intro, captions, comparaciones, y el texto que
  * muestran el panel y la demo en el estado inicial y al final de cada paso del modo play (se
  * renderizan a HTML en node). "Usado" = enunciado, opciones y "por qué" de las preguntas, meta y
- * pistas de los desafíos, y captions.
+ * pistas de los desafíos, captions, y todo el texto del juego de la lección (niveles, pistas, trampas,
+ * cartas y opciones: lo que exporta `gameText`).
  *
  * Las explicaciones narradas (`lessons/mXX/*.walkthrough.ts`) siguen la misma regla: la narración de
  * cada paso es "usada", igual que un caption.
@@ -27,6 +28,8 @@ import { WALKTHROUGHS } from '@/lessons/walkthroughs'
 import { buildTimeline, stateAt } from '@/components/lesson/useLessonEngine'
 import type { Lesson } from '@/lessons/types'
 import type { Plain } from '@/lib/tween'
+import { gameFor } from '@/games/meta'
+import { gameText } from '@/games/kit/types'
 
 const decode = (s: string) =>
   s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ')
@@ -53,6 +56,10 @@ function teaching(l: Lesson<Plain>): string {
 /** Dónde se usa cada término: [etiqueta, texto]. */
 function usages(l: Lesson<Plain>): Array<[string, string]> {
   const out: Array<[string, string]> = []
+  // el juego de la lección: solo puede usar lo que la lección (o una anterior) ya enseñó
+  const game = gameFor(l.id)
+  if (game) gameText(game).forEach((t, i) => out.push([`juego "${game.title}" #${i}`, t]))
+
   for (const q of l.questions) {
     out.push([`pregunta ${q.id}`, text(q.prompt)])
     for (const o of q.options) out.push([`pregunta ${q.id}/${o.id}`, `${text(o.label)}\n${o.why}`])

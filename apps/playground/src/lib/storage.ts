@@ -33,7 +33,13 @@ export interface LessonProgress {
   /** escuchó la explicación narrada hasta el final */
   watched?: true
   visited?: true
+  /**
+   * Juego de la lección: id de nivel → mejores estrellas (1 a 3). Campo opcional agregado sin
+   * cambiar `SCHEMA_VERSION`: lo viejo no lo tiene y sigue siendo válido.
+   */
+  g?: Record<string, GameStars>
 }
+export type GameStars = 1 | 2 | 3
 export type Progress = Record<string, LessonProgress>
 
 export type SessionMode = 'free' | 'play' | 'challenge'
@@ -105,6 +111,18 @@ function cleanSessions(x: unknown): Record<string, LessonSession> {
   return out
 }
 
+/** Las estrellas de los juegos (`g`): solo valores de 1 a 3; si no queda ninguna, el campo no va. */
+function addStars(out: Progress, x: unknown): Progress {
+  if (!isObj(x)) return out
+  for (const [id, p] of Object.entries(x)) {
+    if (!out[id] || !isObj(p) || !isObj(p.g)) continue
+    const g: Record<string, GameStars> = {}
+    for (const [lid, v] of Object.entries(p.g)) if (v === 1 || v === 2 || v === 3) g[lid] = v
+    if (Object.keys(g).length) out[id].g = g
+  }
+  return out
+}
+
 function cleanPrefs(x: unknown): Prefs {
   const out: Prefs = {}
   if (!isObj(x)) return out
@@ -114,7 +132,7 @@ function cleanPrefs(x: unknown): Prefs {
 
 function cleanData(x: Record<string, unknown>): StoreData {
   const last = isObj(x.last) && typeof x.last.lessonId === 'string' && isNum(x.last.at) ? { lessonId: x.last.lessonId, at: x.last.at } : null
-  return { v: SCHEMA_VERSION, progress: cleanProgress(x.progress), sessions: cleanSessions(x.sessions), last, prefs: cleanPrefs(x.prefs) }
+  return { v: SCHEMA_VERSION, progress: addStars(cleanProgress(x.progress), x.progress), sessions: cleanSessions(x.sessions), last, prefs: cleanPrefs(x.prefs) }
 }
 
 /* ---------------- Migraciones ---------------- */

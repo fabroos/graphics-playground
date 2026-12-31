@@ -118,6 +118,29 @@ describe('parseData: versiones y datos rotos', () => {
   })
 })
 
+describe('estrellas de los juegos (campo g, sin cambiar la versión)', () => {
+  it('guarda solo estrellas válidas (1 a 3) y no agrega g si no hay', () => {
+    const raw = { v: SCHEMA_VERSION, progress: { a: { q: {}, c: {}, g: { l1: 3, l2: 0, l3: 4, l4: '2', l5: 1 } }, b: { q: {}, c: {} } }, sessions: {}, last: null, prefs: {} }
+    const { data, result } = parseData(JSON.stringify(raw))
+    expect(result).toBe('ok')
+    expect(data.progress.a.g).toEqual({ l1: 3, l5: 1 })
+    expect('g' in data.progress.b).toBe(false)
+  })
+  it('lo guardado antes de los juegos se sigue leyendo igual', () => {
+    const raw = { v: SCHEMA_VERSION, progress: { a: { q: { q1: { pick: 'x', ok: true } }, c: {} } }, sessions: {}, last: null, prefs: {} }
+    expect(parseData(JSON.stringify(raw)).data.progress).toEqual(raw.progress)
+  })
+  it('la mejor marca no baja', () => {
+    const store = createStore({ storage: () => fakeStorage(), debounceMs: 0 })
+    const save = (n: 1 | 2 | 3) => store.updateProgress('x', (p) => ((p.g?.l1 ?? 0) >= n ? p : { ...p, g: { ...p.g, l1: n } }))
+    save(2)
+    save(1)
+    expect(store.get().progress.x.g).toEqual({ l1: 2 })
+    save(3)
+    expect(store.get().progress.x.g).toEqual({ l1: 3 })
+  })
+})
+
 describe('createStore', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())

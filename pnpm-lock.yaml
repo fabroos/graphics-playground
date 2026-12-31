@@ -47,6 +47,9 @@ importers:
 
   apps/playground:
     dependencies:
+      '@joycostudio/suno':
+        specifier: ^0.4.4
+        version: 0.4.4(react@19.3.1)
       '@pg/gl':
         specifier: workspace:*
         version: link:../../packages/gl
@@ -259,6 +262,11 @@ packages:
     engines: {node: '>=20.9.0'}
     cpu: [x64]
     os: [win32]
+
+  '@joycostudio/suno@0.4.4':
+    resolution: {integrity: sha512-/TzmQa4HTTACft0cjIaver9YeS6YId3p77A0c1o0m/fcWibJA5+RNk51crgb058SjX2RgPAnb4BM8ZTYE9S4Tg==}
+    peerDependencies:
+      react: '>=16.8.0'
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -942,6 +950,9 @@ packages:
   three@0.188.0:
     resolution: {integrity: sha512-GaivmqgAanchd5Jcw3qV2BY6HwWjkJsYDIuG7MHFNAiVFqrJJjgUtZR+wfCNNIfoWb7pFGcI5nywzfeyvCamYg==}
 
+  tiny-emitter@2.1.0:
+    resolution: {integrity: sha512-NB6Dk1A9xgQPMoGqC5CVXn123gWyte215ONT5Pp5a0yt4nlEoO1ZWeCwpncaekPHXO60i47ihFnZPiRPjRMq4Q==}
+
   tinybench@6.2.5:
     resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
     engines: {node: '>=20.0.0'}
@@ -1193,6 +1204,11 @@ snapshots:
 
   '@img/sharp-win32-x64@0.35.6':
     optional: true
+
+  '@joycostudio/suno@0.4.4(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
+      tiny-emitter: 2.1.0
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -1764,6 +1780,8 @@ snapshots:
   tapable@2.3.6: {}
 
   three@0.188.0: {}
+
+  tiny-emitter@2.1.0: {}
 
   tinybench@6.2.5: {}
 
