@@ -62,7 +62,7 @@ const serverSessions = () => EMPTY.sessions
 
 const getPrefs = () => store.get().prefs
 const serverPrefs = () => EMPTY.prefs
-/** Preferencias de interfaz (velocidad, silencio…). */
+/** Preferencias de interfaz (velocidad, silencio, el sonido de los juegos…). */
 export function usePrefs(): StoreData['prefs'] {
   return useSyncExternalStore(subscribe, getPrefs, serverPrefs)
 }
@@ -109,13 +109,6 @@ export const progress = {
 export function confirmedCount(p: LessonProgress | undefined) {
   if (!p) return 0
   return Object.values(p.q).filter((a) => a.ok).length + Object.keys(p.c).length
-}
-
-/** Preferencias de interfaz (por ejemplo, el sonido de los juegos). */
-const getPrefs = () => store.get().prefs
-const serverPrefs = () => EMPTY.prefs
-export function usePrefs(): StoreData['prefs'] {
-  return useSyncExternalStore(subscribe, getPrefs, serverPrefs)
 }
 
 /** Estrellas sumadas del juego de una lección (0 si no jugó). */
