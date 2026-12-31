@@ -60,6 +60,13 @@ export function useSessions(): StoreData['sessions'] {
 const getSessions = () => store.get().sessions
 const serverSessions = () => EMPTY.sessions
 
+const getPrefs = () => store.get().prefs
+const serverPrefs = () => EMPTY.prefs
+/** Preferencias de interfaz (velocidad, silencio…). */
+export function usePrefs(): StoreData['prefs'] {
+  return useSyncExternalStore(subscribe, getPrefs, serverPrefs)
+}
+
 /** 'ok' | 'unavailable' (no hay localStorage) | 'full' (no entra: queda en memoria). */
 export function useStorageStatus(): StorageStatus {
   return useSyncExternalStore(subscribe, store.status, serverStatus)
@@ -78,6 +85,10 @@ export const progress = {
   },
   markPlayed(lessonId: string) {
     store.updateProgress(lessonId, (p) => (p.played ? p : { ...p, played: true }))
+  },
+  /** Escuchó la explicación narrada hasta el final. */
+  markWatched(lessonId: string) {
+    store.updateProgress(lessonId, (p) => (p.watched ? p : { ...p, watched: true }))
   },
   /** Marca la lección como visitada y como la última abierta. */
   visit(lessonId: string) {

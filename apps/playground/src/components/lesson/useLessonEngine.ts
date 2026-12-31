@@ -125,7 +125,7 @@ export function useLessonEngine(lesson: Lesson<Plain>) {
   const set = useCallback(
     (patch: Partial<Plain>) => {
       cancelAnim()
-      setMode((m) => (m === 'play' ? 'free' : m))
+      setMode((m) => (m === 'play' || m === 'guide' ? 'free' : m))
       setPlaying(false)
       setState((s) => ({ ...s, ...patch }))
     },
@@ -149,6 +149,17 @@ export function useLessonEngine(lesson: Lesson<Plain>) {
     }
     anim.current = requestAnimationFrame(loop)
   }, [])
+
+  /** La explicación narrada fija el estado de la demo (cuadro a cuadro). */
+  const guide = useCallback((next: Plain) => {
+    cancelAnim()
+    setPlaying(false)
+    setChallengeId(null)
+    setMode('guide')
+    setState(next)
+  }, [])
+  /** Termina la explicación narrada: la demo queda como está, para seguir tocando. */
+  const endGuide = useCallback(() => setMode((m) => (m === 'guide' ? 'free' : m)), [])
 
   const startChallenge = useCallback(
     (c: Challenge<Plain>) => {
@@ -191,7 +202,7 @@ export function useLessonEngine(lesson: Lesson<Plain>) {
   // Guardar (va antes que el efecto de restaurar: en el montaje no guarda el estado inicial
   // encima de la sesión que todavía no se leyó).
   useEffect(() => {
-    if (!ready.current) return
+    if (!ready.current || mode === 'guide') return
     const pristine = mode === 'free' && Object.keys(lesson.initial).every((k) => nearlyEqual(state[k], lesson.initial[k]))
     store.setSession(
       lesson.id,
@@ -229,7 +240,7 @@ export function useLessonEngine(lesson: Lesson<Plain>) {
 
   return {
     state, set, mode, step, t, tl, playing, play, pause, seek, goStep, exitPlay, animateTo,
-    challenge, startChallenge, endChallenge, hints, revealHint, shown, setShown, reset,
+    challenge, startChallenge, endChallenge, hints, revealHint, shown, setShown, reset, guide, endGuide,
   }
 }
 export type Engine = ReturnType<typeof useLessonEngine>

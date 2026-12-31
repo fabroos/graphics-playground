@@ -11,3 +11,6 @@ __screenshots__
 test-results
 next-env.d.ts
 .vitest/
+
+# claves de las APIs de voz (pnpm gen:voice): nunca al repo
+.env*

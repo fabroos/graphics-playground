@@ -6,6 +6,8 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { mat4, vec4 } from '@pg/math'
 import { C } from './colors'
+import { useGuide } from './guide-context'
+import { GuideRing } from './plot2d'
 
 export type P3 = readonly [number, number, number] | number[]
 
@@ -103,6 +105,7 @@ export function Scene3D({ width = 640, height = 480, yaw: yawProp, pitch: pitchP
           {axes && <Axes3 />}
         </g>
         {children}
+        <GuideSpots3D />
       </Ctx.Provider>
     </svg>
   )
@@ -205,4 +208,21 @@ export function useTick(active: boolean) {
     return () => cancelAnimationFrame(raf)
   }, [active])
   return t
+}
+
+/** Los puntos 3D que marca la explicación narrada. */
+function GuideSpots3D() {
+  const { spots, reduced } = useGuide()
+  const { project } = useScene()
+  if (!spots.length) return null
+  return (
+    <g pointerEvents="none" data-guide-spots="">
+      {spots
+        .filter((s) => s.at.length === 3)
+        .map((s, i) => {
+          const [x, y] = project(s.at)
+          return <GuideRing key={i} x={x} y={y} label={s.label} reduced={reduced} />
+        })}
+    </g>
+  )
 }

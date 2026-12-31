@@ -31,7 +31,7 @@ export function PlayBar({ lesson, engine }: { lesson: Lesson<Plain>; engine: Eng
           {t > 0 && t < tl.total ? 'Seguir la explicación' : 'Ver la explicación'}
           <span className="font-mono text-[11.5px] text-white/60">{fmtTime(tl.total)}</span>
         </button>
-        <span className="hidden text-[12.5px] text-zinc-500 sm:block">{mode === 'challenge' ? 'Desafío en curso' : 'O tocá la demo: todo es arrastrable'}</span>
+        <span className="hidden text-[12.5px] text-zinc-500 sm:block">{mode === 'challenge' ? 'Desafío en curso' : mode === 'guide' ? 'La explicación narrada maneja la demo: tocala y tomás el control' : 'O tocá la demo: todo es arrastrable'}</span>
       </div>
     )
   }
